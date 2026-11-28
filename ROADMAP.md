@@ -10,10 +10,10 @@
 
 ## Hosted source and CI status — 2026-11-28
 
-- The source-only project is pushed to the private GitHub repository on `jarvis-source-import`; [PR #1](https://github.com/kamali83/Jarvis_AI_Assistant/pull/1) is open for review. The default `main` branch has not been changed.
-- [Offline CI run #9](https://github.com/kamali83/Jarvis_AI_Assistant/actions/runs/46170698685) passed on Python 3.10, 3.12, and 3.14 with Node.js 22. The Python 3.10 job runs the application tests without the optional scanner toolchain; its patched `filelock` dependency requires Python 3.11+. Runtime/security audits and license checks pass in the Python 3.12 and 3.14 jobs.
+- The repository is private. Source import [PR #1](https://github.com/kamali83/Jarvis_AI_Assistant/pull/1) and documentation/license inventory [PR #5](https://github.com/kamali83/Jarvis_AI_Assistant/pull/5) are merged. Licensing follow-up [PR #6](https://github.com/kamali83/Jarvis_AI_Assistant/pull/6) and opt-in UI localization [PR #7](https://github.com/kamali83/Jarvis_AI_Assistant/pull/7) remain open; their changes are not in `main` until reviewed and merged.
+- [Offline CI run #27](https://github.com/kamali83/Jarvis_AI_Assistant/actions/runs/46184722773) passed on Python 3.10, 3.12, and 3.14 with Node.js 22 for the localization branch. The Python 3.10 job runs application tests without the optional scanner toolchain; runtime/security audits and license checks run on Python 3.12 and 3.14.
 - Safe preflight now uses temporary synthetic graph and notes fixtures for HTTP readiness checks. When private notes are absent from a source-only checkout, graph freshness is explicitly skipped rather than reading ignored local graph data.
-- Hosted release signing/attestation remains unverified: the manual candidate workflow has not been dispatched, and no release has been published. Product gaps and unverified live integrations remain as described below.
+- Hosted release signing/attestation remains unverified: the manual candidate workflow has not been dispatched, and no release has been published. The repository is private; the third-party notice says GitHub Enterprise Cloud is required for private-repository attestations, and the account's plan has not been verified. Current CI does not run a dedicated SAST or secret-scanning tool. Product gaps and unverified live integrations remain as described below.
 
 ### UI localization status
 
