@@ -8,7 +8,16 @@
 
 ---
 
-## Current implementation assessment — 2026-11-27
+## Hosted source and CI status — 2026-11-28
+
+- The source-only project is pushed to the private GitHub repository on `jarvis-source-import`; [PR #1](https://github.com/kamali83/Jarvis_AI_Assistant/pull/1) is open for review. The default `main` branch has not been changed.
+- [Offline CI run #9](https://github.com/kamali83/Jarvis_AI_Assistant/actions/runs/46170698685) passed on Python 3.10, 3.12, and 3.14 with Node.js 22. The Python 3.10 job runs the application tests without the optional scanner toolchain; its patched `filelock` dependency requires Python 3.11+. Runtime/security audits and license checks pass in the Python 3.12 and 3.14 jobs.
+- Safe preflight now uses temporary synthetic graph and notes fixtures for HTTP readiness checks. When private notes are absent from a source-only checkout, graph freshness is explicitly skipped rather than reading ignored local graph data.
+- Hosted release signing/attestation remains unverified: the manual candidate workflow has not been dispatched, and no release has been published. Product gaps and unverified live integrations remain as described below.
+
+## Implementation assessment snapshot — 2026-11-27
+
+This dated snapshot is retained as a baseline; the hosted source and CI status above supersedes its repository and pipeline statements.
 
 This is a static inspection of the checked-out files, not a claim that live providers or hardware integrations were exercised.
 
