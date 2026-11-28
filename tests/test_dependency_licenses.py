@@ -4,11 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from packaging.markers import default_environment
+try:
+    from scripts.check_dependency_licenses import locked_requirements
+except ModuleNotFoundError as exc:
+    if exc.name != "packaging":
+        raise
+    locked_requirements = None
 
-from scripts.check_dependency_licenses import locked_requirements
 
-
+@unittest.skipIf(locked_requirements is None, "packaging is provided by the CI security-tool set")
 class DependencyLicenseTests(unittest.TestCase):
     def test_lock_reader_selects_exact_pins_for_current_platform(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -18,8 +22,7 @@ class DependencyLicenseTests(unittest.TestCase):
                 "win-only==4.5.6 ; sys_platform == 'win32'\n"
                 "linux-only==7.8.9 ; sys_platform == 'linux'\n"
             )
-            environment = default_environment()
-            environment["sys_platform"] = "win32"
+            environment = {"sys_platform": "win32"}
 
             requirements = locked_requirements([lock_path], environment)
 
