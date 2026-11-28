@@ -1,6 +1,6 @@
 # JARVIS
 
-JARVIS is a local-first Python application with a Markdown knowledge vault, a browser-based 3D viewer, and optional cloud/local language-model backends. The server binds to `127.0.0.1`; keep it local unless a separate authentication and deployment design is added.
+JARVIS is a local-first Python application with a Markdown knowledge vault, a browser-based 3D viewer, and optional cloud/local language-model backends. The selected deployment is single-user and loopback-only: the logged-in OS account is the trust boundary, and the server binds to `127.0.0.1` without application login. Do not expose it to a LAN or the internet; remote or multi-user use requires a separate authentication and deployment design.
 
 ## Contents
 
