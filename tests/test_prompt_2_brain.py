@@ -29,6 +29,14 @@ class BrainPromptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.json"
             config_path.write_text(json.dumps(config), encoding="utf-8")
+            viewer_dir = Path(temp_dir) / "viewer"
+            (viewer_dir / "js").mkdir(parents=True)
+            for relative_path in ("index.html", "js/chat.js"):
+                target = viewer_dir / relative_path
+                target.write_bytes((server.VIEWER_DIR / relative_path).read_bytes())
+            (viewer_dir / "graph-data.js").write_text(
+                "const GRAPH = {\"nodes\": [], \"links\": []};", encoding="utf-8"
+            )
             httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.JarvisHandler)
             host, port = httpd.server_address
             base_url = f"http://{host}:{port}"
@@ -36,6 +44,7 @@ class BrainPromptTests(unittest.TestCase):
 
             with (
                 patch("server.CONFIG_PATH", config_path),
+                patch("server.VIEWER_DIR", viewer_dir),
                 patch("server.ALLOWED_HOSTS", {f"{host}:{port}"}),
                 patch("server.ALLOWED_ORIGINS", {base_url}),
             ):

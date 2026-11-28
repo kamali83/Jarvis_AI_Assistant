@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -306,21 +308,29 @@ def run_safe_preflight() -> int:
     else:
         pf.fail(".gitignore", "missing config.json rule")
 
-    try:
-        graph = build_graph(ROOT / "notes")
-        graph_js = (ROOT / "viewer" / "graph-data.js").read_text(encoding="utf-8")
-        marker = "const GRAPH = "
-        if marker not in graph_js:
-            raise ValueError("generated graph marker is missing")
-        stored_graph = json.loads(graph_js.split(marker, 1)[1].rstrip(";\n"))
-        if graph != stored_graph:
-            pf.fail("Graph freshness", "graph-data.js differs from the current notes; run build.py explicitly")
-        elif len(graph["nodes"]) >= 25 and all(node.get("id") == i for i, node in enumerate(graph["nodes"])):
-            pf.ok("Graph schema and freshness", f"{len(graph['nodes'])} nodes, {len(graph['links'])} links")
-        else:
-            pf.fail("Graph schema", "node count < 25 or node ids do not match array indexes")
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        pf.fail("Graph validation", str(exc))
+    notes_dir = ROOT / "notes"
+    graph_path = ROOT / "viewer" / "graph-data.js"
+    note_files = list(notes_dir.rglob("*.md")) if notes_dir.is_dir() else []
+    if not note_files:
+        pf.warn("Graph freshness", "skipped; private note data is not included in this source checkout")
+    else:
+        try:
+            if not graph_path.is_file():
+                raise FileNotFoundError("generated graph is missing; run build.py explicitly")
+            graph = build_graph(notes_dir)
+            graph_js = graph_path.read_text(encoding="utf-8")
+            marker = "const GRAPH = "
+            if marker not in graph_js:
+                raise ValueError("generated graph marker is missing")
+            stored_graph = json.loads(graph_js.split(marker, 1)[1].rstrip(";\n"))
+            if graph != stored_graph:
+                pf.fail("Graph freshness", "graph-data.js differs from the current notes; run build.py explicitly")
+            elif len(graph["nodes"]) >= 25 and all(node.get("id") == i for i, node in enumerate(graph["nodes"])):
+                pf.ok("Graph schema and freshness", f"{len(graph['nodes'])} nodes, {len(graph['links'])} links")
+            else:
+                pf.fail("Graph schema", "node count < 25 or node ids do not match array indexes")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            pf.fail("Graph validation", str(exc))
 
     tests = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
@@ -355,12 +365,34 @@ def run_safe_preflight() -> int:
         else:
             pf.fail("Browser behavior tests", (node_tests.stderr or node_tests.stdout).strip()[-500:])
 
+    assets = ["/", "/graph-data.js", "/js/chat.js", "/js/focus.js", "/js/galaxy.js", "/js/google-drafts.js", "/js/google-read.js", "/js/local-voice.js", "/js/memory.js", "/js/strip.js", "/js/telegram.js", "/js/voice.js", "/js/workflows.js"]
+    fixture = tempfile.TemporaryDirectory(prefix="jarvis-preflight-")
+    fixture_root = Path(fixture.name)
+    fixture_viewer = fixture_root / "viewer"
+    fixture_notes = fixture_root / "notes"
+    fixture_viewer.mkdir()
+    fixture_notes.mkdir()
+    for asset in assets:
+        relative_path = "index.html" if asset == "/" else asset.lstrip("/")
+        target = fixture_viewer / relative_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if relative_path == "graph-data.js":
+            target.write_text('const GRAPH = {"nodes": [], "links": []};', encoding="utf-8")
+        else:
+            source = ROOT / "viewer" / relative_path
+            if source.is_file():
+                shutil.copyfile(source, target)
+
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server_module.JarvisHandler)
     port = httpd.server_address[1]
     original_hosts = server_module.ALLOWED_HOSTS
     original_origins = server_module.ALLOWED_ORIGINS
+    original_viewer_dir = server_module.VIEWER_DIR
+    original_notes_dir = server_module.NOTES_DIR
     server_module.ALLOWED_HOSTS = {f"127.0.0.1:{port}"}
     server_module.ALLOWED_ORIGINS = {f"http://127.0.0.1:{port}"}
+    server_module.VIEWER_DIR = fixture_viewer
+    server_module.NOTES_DIR = fixture_notes
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     base_url = f"http://127.0.0.1:{port}"
@@ -382,7 +414,6 @@ def run_safe_preflight() -> int:
             return exc.code, exc.read()
 
     try:
-        assets = ["/", "/graph-data.js", "/js/chat.js", "/js/focus.js", "/js/galaxy.js", "/js/google-drafts.js", "/js/google-read.js", "/js/local-voice.js", "/js/memory.js", "/js/strip.js", "/js/telegram.js", "/js/voice.js", "/js/workflows.js"]
         asset_statuses = [request(asset)[0] for asset in assets]
         if all(status == 200 for status in asset_statuses):
             pf.ok("Viewer assets", f"{len(assets)} assets served")
@@ -607,11 +638,13 @@ def run_safe_preflight() -> int:
         httpd.server_close()
         server_module.ALLOWED_HOSTS = original_hosts
         server_module.ALLOWED_ORIGINS = original_origins
+        server_module.VIEWER_DIR = original_viewer_dir
+        server_module.NOTES_DIR = original_notes_dir
+        fixture.cleanup()
 
     print("Safe mode made no provider requests and did not write to the notes vault or generated graph.")
     print(f"\nSummary: {pf.passed} pass, {pf.failed} fail, {pf.warned} warn")
     return 0 if pf.failed == 0 else 1
-
 
 def main() -> int:
     import argparse
