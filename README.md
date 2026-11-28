@@ -2,6 +2,27 @@
 
 JARVIS is a local-first Python application with a Markdown knowledge vault, a browser-based 3D viewer, and optional cloud/local language-model backends. The server binds to `127.0.0.1`; keep it local unless a separate authentication and deployment design is added.
 
+## Contents
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Configure model agents](#configure-one-or-more-model-agents)
+- [Tools and integrations](#tools-and-integrations)
+  - [Gmail drafts](#gmail-drafts-optional-draft-only)
+  - [Workflow planning](#workflow-planning)
+  - [Read-only Gmail and Calendar](#read-only-gmail-and-calendar-optional)
+  - [Telegram](#telegram-sending-optional-outbound-only)
+  - [Retell](#retell-outbound-calls-optional)
+- [Local features](#local-features)
+  - [Focus sessions](#local-focus-sessions)
+  - [HOLO hand tracking](#local-holo-hand-tracking-optional)
+  - [Page inspection](#read-only-jarvis-page-inspection)
+- [Development, validation, and release](#development-validation-and-release)
+- [Answer feedback and evaluation](#answer-feedback-and-offline-evaluation)
+- [Voice](#voice)
+- [Memory](#memory)
+- [Operational limits](#operational-limits)
+
 ## Requirements
 
 - Python 3.10 or newer; core server and provider adapters use only the Python standard library.
@@ -10,6 +31,17 @@ JARVIS is a local-first Python application with a Markdown knowledge vault, a br
 - Node.js 18 or newer to run the repository's browser behavior tests and safe preflight JavaScript checks.
 - A modern browser. The 3D graph loads `3d-force-graph@1.73.3` from a pinned CDN URL with SHA-384 Subresource Integrity; the viewer still needs internet access for that asset.
 - At least one model endpoint if chat responses are required. Jarvis can also run its UI and note graph without a configured model.
+
+## Quick start
+
+From the project directory, build the graph and start the local server:
+
+```bash
+python3 build.py
+python3 server.py
+```
+
+Open <http://127.0.0.1:4700/>. This core-only setup uses Python's standard library. For encrypted persistent memory, use the optional virtual-environment setup in [Development, validation, and release](#development-validation-and-release). Configure a model agent below to enable chat responses; the viewer and note graph can run without one.
 
 ## Configure one or more model agents
 
@@ -33,7 +65,9 @@ All configured agents receive the same current question and retrieved note conte
 
 The older single-model fields (`model`, `api_key`, `openrouter_api_key`, and `backend`) remain supported when `agents` is absent; its model identifiers are restricted to those in [`brain/models.py`](./brain/models.py). Use the `agents` array for custom model IDs and endpoints.
 
-## Gmail drafts (optional, draft-only)
+## Tools and integrations
+
+### Gmail drafts (optional, draft-only)
 
 The draft connector requests only `https://www.googleapis.com/auth/gmail.compose`. It creates a plain-text draft after an explicit preview and confirmation; it never reads, sends, or deletes mail. Read-only access is a separate optional connection below, with a separate token file and separate scopes.
 
@@ -46,7 +80,7 @@ Tools are disabled unless their IDs are explicitly listed in `enabled_tools`. `G
 
 The registry requires each connector to declare a namespaced ID, JSON object schema, capabilities, risk class, trusted handler, and (for sensitive tools) a trusted approval-summary builder. Proposals are validated against the registered schema; caller-supplied summaries are ignored. Approval tickets expire after 10 minutes, are single-use, and must be confirmed through the same-origin API. This is a defense against model-triggered actions, not authentication against other local processes; keep the service bound to loopback.
 
-## Workflow planning
+### Workflow planning
 
 The workflow planner is user-started and accepts strict JSON plans with at most six sequential steps. It can use only registry tools that are both registered for workflow use and explicitly enabled in `enabled_tools`. Add `jarvis.vault.search` and `google.gmail.create_draft_from_plan` to enable the initial local-search → draft workflow. Model output is parsed and checked against each tool's input/output schemas; result references must point to declared fields from earlier steps. No generated code, shell commands, dynamic imports, or MCP calls are executed.
 
@@ -60,19 +94,19 @@ To add a connector, implement its bounded provider/client separately, register a
 
 Refresh tokens are stored in `tokens/google-oauth.json` with mode 0600, and `tokens/` is gitignored. OAuth uses state validation and PKCE. Preview confirmations expire after 10 minutes and are single-use. The live Google authorization/API flow has not been run in this environment; provider behavior must be verified using a configured test account before relying on it.
 
-## Read-only Gmail and Calendar (optional)
+### Read-only Gmail and Calendar (optional)
 
 This is a separate OAuth connection from draft creation. Enable both Gmail API and Google Calendar API in the Google project. It requests `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.readonly`, uses PKCE and the callback `http://127.0.0.1:4700/google/readonly/oauth/callback`, and stores its refresh token in `tokens/google-readonly-oauth.json` with mode 0600. Configure the same loopback callback in the OAuth client and set the client ID/optional secret as described above. The Gmail scope itself permits broad message reading at Google; Jarvis's connector deliberately uses Gmail's metadata format and returns only sender, subject, date, and a snippet capped at 500 characters. Calendar reads only the primary calendar, returns event summary/time/location, limits results to five, and rejects ranges longer than 31 days. Neither tool can change account data.
 
 To enable the connection, preserve other `enabled_tools` entries and add both `google.gmail.search` and `google.calendar.list_events` to the project-root `config.json`, then restart Jarvis. Open **Plan workflow** and choose **Connect read-only Google**. The button is unavailable until both tools are enabled; OAuth starts only after the click. Review the generated plan, then explicitly select **Start read-only steps** before any account data is fetched. The plan task/search terms go to the configured planner when planning; fetched Gmail/Calendar results stay in the local workflow response and are not sent to a model by the executor. Use a local planner if task text must not leave the machine. Revoke access in the Google account and remove `tokens/google-readonly-oauth.json` (with Jarvis stopped) to disconnect. No real account authorization or Google API call was exercised here.
 
-## Telegram sending (optional, outbound only)
+### Telegram sending (optional, outbound only)
 
 Set `JARVIS_TELEGRAM_BOT_TOKEN` and `JARVIS_TELEGRAM_CHAT_ID` in the server process environment. The bot token is never accepted in `config.json` or a workflow, and the target chat is fixed by the environment rather than model-selected. `/telegram/status` exposes only whether configuration is valid and a masked destination hint. Add `telegram.send_message` to `enabled_tools` to expose the capability.
 
 Telegram sending is a write: a workflow plan does not send anything, and **Approve this write step** is required after reviewing the destination and full message text. The connector sends plain text only, caps messages at 4096 characters, returns only a message ID receipt, and has no polling, inbox reading, media, or delete operation. Sends are not retried automatically; check the target chat before manually retrying an uncertain send. No live bot or message send was configured or tested.
 
-## Retell outbound calls (optional)
+### Retell outbound calls (optional)
 
 The `phone.call_me` tool can initiate a Retell phone call to one fixed, locally configured number. Set `RETELL_API_KEY`, `JARVIS_RETELL_FROM_NUMBER`, `JARVIS_RETELL_TO_NUMBER`, and `JARVIS_RETELL_AGENT_ID` in the server process environment, then add `phone.call_me` to `enabled_tools`. `/phone/status` reports configuration state and a masked destination only. The provider call is billable and sends the approved headline and notes to Retell; it is disabled unless allowlisted and every workflow call requires explicit approval. Neither the target number nor the Retell agent ID is model-selectable.
 
@@ -80,11 +114,13 @@ The existing Retell Response Engine agent must be configured to use the `headlin
 
 A successful call request returns only an `initiated` receipt; it does not claim the call connected or finished. The Retell call-status panel checks a specific call only after you enter its ID and click **Check status** (or use `GET /phone/calls/{call_id}`). The route is available only when `phone.call_me` is explicitly enabled. It returns bounded status metadata and duration only; phone numbers, transcript, recordings, and provider details are omitted. Retell statuses include `registered`, `not_connected`, `ongoing`, `ended`, and `error`. If call creation times out, check call history before retrying; Jarvis does not automatically retry. No live account, agent verification, or call was performed here. See the [Retell create-phone-call API](https://docs.retellai.com/api-references/create-phone-call), [get-agent API](https://docs.retellai.com/api-references/get-agent), and [get-call API](https://docs.retellai.com/api-references/get-call).
 
-## Local focus sessions
+## Local features
+
+### Local focus sessions
 
 The focus timer runs locally for 1–180 minutes and supports pause, resume, and end. **Focus view** opens a reversible, keyboard-dismissible dialog with the timer and controls; it does not lock the OS, block sites, monitor tab changes, capture the screen, or turn on the camera or microphone. The session is held in server memory and resets if Jarvis restarts; no focus history or attention telemetry is stored.
 
-## Local HOLO hand tracking (optional)
+### Local HOLO hand tracking (optional)
 
 Provision the pinned local assets once with `.venv/bin/python scripts/setup_holo_assets.py --install`. The setup script verifies the MediaPipe Tasks Vision 1.2.3 npm archive SHA-512, the model SHA-256, and the upstream Apache license file before placing assets under ignored `viewer/vendor/mediapipe/`.
 
@@ -92,11 +128,13 @@ Click the hand button, then **Start local tracking**. Only then does the browser
 
 The MediaPipe Tasks Vision runtime and hand-landmarker model are Apache-2.0 per the [upstream package metadata](https://registry.npmjs.org/@mediapipe/tasks-vision/1.2.3) and [official model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20(Lite_Full)%20with%20Fairness%20Oct%202021.pdf). The model card describes the model as experimental and warns that results can vary with low-end cameras, low light, and motion blur.
 
-## Read-only JARVIS page inspection
+### Read-only JARVIS page inspection
 
 The magnifier button opens a local teardown summary for the current JARVIS page. It reports DOM element counts, viewport size, resource counts/hostnames, runtime error counts, and boolean server readiness checks. It never reads page text, form values, transcripts, or screenshots; it makes only a same-origin `GET /teardown/diag`, saves no report, and performs no clicks or typing. It does not inspect arbitrary websites or control the Linux desktop.
 
-## Run
+## Development, validation, and release
+
+### Install and run
 
 From the project directory (core-only use):
 
@@ -113,21 +151,35 @@ python3 -m venv .venv
 .venv/bin/python server.py
 ```
 
-To regenerate the universal lock after reviewing dependency updates, use `uv pip compile --python-version 3.10 --universal --generate-hashes -o requirements.txt requirements.in`.
-To refresh the CI security-tool lock, use `uv pip compile --python-version 3.10 --universal --generate-hashes -o requirements-security.txt requirements-security.in`.
+Open <http://127.0.0.1:4700/>. Set `JARVIS_PORT` to use another loopback port.
 
-Open <http://127.0.0.1:4700/>. Set `JARVIS_PORT` to use another loopback port. To run the offline tests (the full suite includes optional-memory tests and therefore uses the venv dependencies):
+### Dependency maintenance
+
+After reviewing dependency updates, regenerate the application and CI security-tool locks with:
+
+```bash
+uv pip compile --python-version 3.10 --universal --generate-hashes -o requirements.txt requirements.in
+uv pip compile --python-version 3.12 --universal --generate-hashes -o requirements-security.txt requirements-security.in
+```
+
+### Tests and continuous integration
+
+To run the offline tests (the full suite includes optional-memory tests and therefore uses the venv dependencies):
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 node --test tests/test_*.js
 ```
 
-The GitHub Actions workflow in `.github/workflows/ci.yml` installs hash-locked dependencies, checks consistency, audits runtime/scanner dependencies, and runs safe offline checks on Python 3.10/3.12/3.14 with Node.js 22. It enforces a permissive-license allowlist on the default Python runtime. The Python 3.12 job separately inventories the optional Whisper stack and generates its CycloneDX SBOM; it does not fetch model weights. That stack includes `tqdm==4.70.1`, whose upstream license applies MPL-2.0 to most files; its report is inventory-only, so a voice-enabled permissive-only distributable still needs dependency replacement or explicit license review.
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs hash-locked application tests and safe offline checks on Python 3.10, 3.12, and 3.14 with Node.js 22. Runtime and security-tool audits and the runtime license gate run on Python 3.12 and 3.14; the patched `filelock` dependency used by the scanner requires Python 3.11 or newer. The Python 3.12 job also inventories the optional Whisper stack and generates its CycloneDX SBOM without fetching model weights. That stack includes `tqdm==4.70.1`, whose upstream license applies MPL-2.0 to most files; its report is inventory-only, so a voice-enabled permissive-only distributable still needs dependency replacement or explicit license review.
+
+### Licensing, dependency audits, and releases
 
 JARVIS source is now licensed under MIT in [`LICENSE`](./LICENSE), copyright Legion. The direct graph/HOLO assets and CI actions are inventoried in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). The graph bundle's transitive notices and PyAV's bundled FFmpeg notices still require review. `pip-licenses` reads installed metadata, not source license texts. `pip-audit` sends package names/versions to PyPI's advisory API; neither tool sends source code, secrets, prompts, or user data. Dependabot proposes weekly updates and does not auto-merge them.
 
-The manual `.github/workflows/release-candidate.yml` workflow builds a source-only archive from a clean Git checkout. It refuses tracked private configuration, notes, logs, generated graph data, databases, PDFs, and ignored model assets. This path policy is not a secret scanner; source credentials still require review/scanning before a release. **Attest release candidate** defaults to false; when explicitly checked by a workflow operator, the workflow uploads the candidate privately for 14 days and uses pinned GitHub `actions/attest` to create provenance and SBOM attestations. It does not create a GitHub Release or publish package assets. Hosted workflows and signatures are unverified because this workspace is not a Git repository. Private/internal-repository attestation requires GitHub Enterprise Cloud. No release has been published.
+The manual `.github/workflows/release-candidate.yml` workflow builds a source-only archive from a clean Git checkout. It refuses tracked private configuration, notes, logs, generated graph data, databases, PDFs, and ignored model assets. This path policy is not a secret scanner; source credentials still require review/scanning before a release. **Attest release candidate** defaults to false; when explicitly checked by a workflow operator, the workflow uploads the candidate privately for 14 days and uses pinned GitHub `actions/attest` to create provenance and SBOM attestations. It does not create a GitHub Release or publish package assets. The source is pushed to the private GitHub repository on `jarvis-source-import`, with [PR #1](https://github.com/kamali83/Jarvis_AI_Assistant/pull/1) open; hosted CI passes, but the manual candidate/signing workflow has not been run. Private/internal-repository attestation requires GitHub Enterprise Cloud. No release has been published.
+
+#### Run dependency audits
 
 Generate the local dependency audit and runtime SBOM with:
 
@@ -139,13 +191,19 @@ Generate the local dependency audit and runtime SBOM with:
 .voice-venv/bin/python -m scripts.check_dependency_licenses --scope voice
 ```
 
+### Health and API checks
+
 `GET /healthz` is a local liveness/readiness check for the viewer directory, notes directory, and generated graph asset. It deliberately does not probe models, Google, or Telegram; an `ok` response is not proof that external providers are reachable.
 
 Try these note-grounded questions: “What are our retainer pricing tiers?”, “What is our current cash balance and runway?”, and “What is the onboarding checklist?”
 
 The provider configuration can be checked at `GET /agents`; it returns agent identifiers and model metadata, never credentials. This is a configuration check, not a live model-availability probe. Chat uses `POST /chat` and accepts an optional boolean `synthesize` field. When synthesis is enabled, the response includes `agent_responses` and a `synthesis` result.
 
+Run `.venv/bin/python preflight.py` for safe offline checks when using the memory-enabled environment (or `python3 preflight.py` for core-only checks). The separate `--live` mode retains legacy end-to-end probes and can contact configured providers and temporarily write a capture note/regenerate graph data; inspect those effects and use it only when intended.
+
 ## Answer feedback and offline evaluation
+
+### Feedback
 
 After a completed answer, choose **Yes** or **No** to submit an optional rating. Jarvis stores only the rating, timestamp, model label, response mode, source count, and a one-use feedback ID in `logs/feedback.jsonl` (file mode 0600). The question, answer, note excerpts, and agent outputs are not included. No feedback is stored until you explicitly choose a rating. The local log is ignored by Git; stop Jarvis and remove that file to clear the collected ratings.
 
@@ -157,6 +215,8 @@ Summarize ratings by model and response mode without contacting any model:
 
 Use `--input PATH` to evaluate another JSONL log. The helpful rate is a descriptive user-satisfaction signal, not a factuality or groundedness score; use a separately curated benchmark to assess answer correctness.
 
+### Retrieval benchmark
+
 Run the bundled synthetic retrieval benchmark independently:
 
 ```bash
@@ -165,7 +225,9 @@ Run the bundled synthetic retrieval benchmark independently:
 
 It reports source recall@k, mean reciprocal rank, and abstention accuracy for a bounded JSON dataset. Pass `--dataset PATH` and `--top-k N` to evaluate another set. The sample data is synthetic and does not inspect the private notes vault or call any model. This benchmark measures retrieval behavior only, not whether generated answers are factually correct.
 
-## Voice test plan
+## Voice
+
+### Browser voice test plan
 
 Use Chrome or Edge at `http://127.0.0.1:4700/` and allow microphone access when prompted:
 
@@ -179,7 +241,7 @@ The **Use local device speech only** option restricts text-to-speech to browser 
 
 Use the **Speech language** selector to choose one of 16 locale presets or a locale reported by an installed browser voice. The selected BCP-47 locale controls browser speech recognition/synthesis and adds a response-language instruction to every configured model agent and synthesis call; this adds no translation request, does not translate source notes, and model language quality varies. The preference resets on page reload, and static UI labels/voice commands remain English. Browser speech recognition may transmit microphone audio to the browser's recognition provider; selecting a locale does not make that service local. Local Whisper can use the English-only `tiny.en` model or the separately provisioned multilingual `tiny` model, if the selected language is in that model's verified language profile.
 
-## Optional local Whisper worker
+### Optional local Whisper worker
 
 JARVIS can run a separate Python 3.12 worker for local Whisper transcription while the main server stays on its existing Python runtime. Install the locked worker dependencies and start it from the project directory:
 
@@ -213,19 +275,19 @@ No speech model weights are part of the application source. Two optional Systran
 
 The local Whisper dependencies are optional and hash-locked separately from the main app (`faster-whisper` 1.2.1, CTranslate2 4.9.1, PyAV 17.1.0). The code projects are MIT-licensed; PyAV is BSD-licensed. The two selected converted model cards declare MIT; the original OpenAI Whisper tiny card declares Apache-2.0. Python 3.12 is used for the worker because the active CPython 3.14 Linux environment lacks a standard PyAV wheel; the worker avoids system-wide dependency changes. Synthetic English and Spanish-text audio were transcribed through the local worker/proxy. An authorized 3.5-second browser microphone capture (about 53 KB WebM) reached the loopback worker and returned “No speech was recognized”; no transcript reached `/chat`. The environment did not establish whether the microphone source was physical or virtual. Full offline chat remains untested.
 
-## Total Recall test
+Speech recognition availability and voice choices depend on browser/OS support. A manual test with a real microphone and speakers is required; automated tests cover routing, buffering, voice preference, and error handling but cannot certify device audio.
+
+## Memory
+
+### Total Recall note-capture test
 
 Type or say `remember that prompt packs make excellent free gifts`. Confirm JARVIS reports the capture, a new node appears immediately in the galaxy, the graph focuses that node, and the note is searchable on the next question. Captured notes are written under `notes/captures/`.
 
-## Persistent memory (opt-in)
+### Persistent memory (opt-in)
 
 Persistent memory is separate from the notes vault and is disabled by default. Open **Memory**, explicitly enable it, and accept the consent checkbox. Use **Save this memory** for explicit preferences, facts, project context, lessons, or episodes; Jarvis does not automatically retain raw conversations or retrain model weights. Suspected sensitive content requires an additional consent checkbox. Memory text is encrypted with AES-GCM; its random encryption key is held in the OS keyring, while SQLite stores only ciphertext plus limited metadata. Cloud models receive retrieved memories only after the separate cloud-context consent is enabled. Local-only model setups can retrieve memory without that cloud consent.
 
 The user can inspect, correct, and delete individual entries, change retention from 1–3650 days, disable retrieval, or clear all memory and remove its encryption key. Disabling memory keeps encrypted entries available for later management but stops retrieval; **Delete all memories** removes the DB and key. Database metadata (memory category/timestamps and a keyed project tag) is not encrypted. File permissions are 0700 for the data directory and 0600 for the database. These controls do not protect against a compromised logged-in OS account, filesystem snapshots, or malware with the user's privileges.
-
-Speech recognition availability and voice choices depend on browser/OS support. A manual test with a real microphone and speakers is required; automated tests cover routing, buffering, voice preference, and error handling but cannot certify device audio.
-
-Run `.venv/bin/python preflight.py` for safe offline checks when using the memory-enabled environment (or `python3 preflight.py` for core-only checks). The separate `--live` mode retains legacy end-to-end probes and can contact configured providers and temporarily write a capture note/regenerate graph data; inspect those effects and use it only when intended.
 
 ## Operational limits
 
