@@ -25,7 +25,7 @@
 ### Physical-device validation — 2026-11-28
 
 - With user confirmation that the current devices are physical, the local camera test detected one hand. A five-second microphone capture produced a non-empty English transcript through the loopback Whisper worker; `/chat` was intercepted with a local test response, so no configured model/provider received it. Transcript content was not inspected, and the camera/worker/server were stopped after testing. This verifies the current device path, not other browsers or hardware; speaker output remains unverified.
-- Live Google, Gmail-draft, Telegram, and Retell checks were not authorized in the provider-selection step and were not run.
+- The owner authorized Google read-only checks, one Gmail draft, one Telegram test message, and one billable Retell call, and confirmed the configured targets are authorized. Local readiness checks found all selected tools disabled, both Google connections disconnected, Telegram unconfigured, and the Retell API key unavailable; no provider request or external write was made. Tests remain pending local setup; do not paste credentials into chat.
 
 ## Implementation assessment snapshot — 2026-11-27
 
