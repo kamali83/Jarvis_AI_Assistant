@@ -1,4 +1,5 @@
 # Pinned, CI-only dependency audit and license inventory tools; regenerate with uv.
+bandit==1.9.4
 pip-audit==2.10.1
 pip-licenses==5.5.5
 typing-extensions==4.16.0 ; python_version < "3.13"

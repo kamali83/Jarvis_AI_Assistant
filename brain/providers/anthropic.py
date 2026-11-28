@@ -58,14 +58,30 @@ def call_anthropic(
 
 
 def call_claude_cli(system_prompt: str, user_prompt: str, timeout: float = 45.0) -> str:
-    """Optional free fallback: shell out to `claude -p` when configured."""
+    """Call Claude Code without built-in, MCP, or user/project customization tools."""
     full_prompt = f"{system_prompt}\n\n{user_prompt}"
     proc = subprocess.run(
-        ["claude", "-p", full_prompt],
+        [
+            "claude",
+            "--safe-mode",
+            "--restricted",
+            "--disable-slash-commands",
+            "--no-session-persistence",
+            "--strict-mcp-config",
+            "--mcp-config",
+            '{"mcpServers":{}}',
+            "--tools",
+            "",
+            "--disallowedTools",
+            "mcp__*",
+            "-p",
+            full_prompt,
+        ],
         capture_output=True,
         text=True,
         timeout=timeout,
         check=False,
+        stdin=subprocess.DEVNULL,
     )
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip() or f"claude -p exited with {proc.returncode}")

@@ -696,7 +696,7 @@ def call_workflow_planner(
 
     backend = str(config.get("backend") or "").strip().lower()
     if backend == "claude_cli":
-        raise WorkflowError("Workflow planning is disabled for claude_cli until its tool permissions are constrained")
+        raise WorkflowError("Workflow planning is disabled for claude_cli until its output budget is bounded")
     active = SWAP.get_active(config.get("model"))
     model = active["model"]
     if model not in MODEL_IDS:
@@ -1173,7 +1173,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
                 if str(config.get("backend") or "").strip().lower() == "claude_cli":
                     self._send_json(
                         HTTPStatus.FORBIDDEN,
-                        {"error": "UI translation is disabled for claude_cli because its tool permissions are not constrained"},
+                        {"error": "UI translation is disabled for claude_cli because backend-specific output budgets are not enforced"},
                     )
                     return
                 raw_translation, configured = call_active_brain(

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 try:
-    from scripts.check_dependency_licenses import locked_requirements
+    from scripts.check_dependency_licenses import lock_paths_for_scope, locked_requirements
 except ModuleNotFoundError as exc:
     if exc.name != "packaging":
         raise
@@ -36,6 +36,12 @@ class DependencyLicenseTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "not exactly pinned"):
                 locked_requirements([lock_path])
+
+    def test_security_scope_uses_only_the_hash_locked_scanner_requirements(self) -> None:
+        paths = lock_paths_for_scope("security")
+        self.assertEqual([path.name for path in paths], ["requirements-security.txt"])
+        requirements = locked_requirements(paths)
+        self.assertEqual(str(requirements["bandit"].specifier), "==1.9.4")
 
 
 if __name__ == "__main__":

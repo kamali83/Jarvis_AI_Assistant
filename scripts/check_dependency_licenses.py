@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inventory locked Python dependencies and enforce the runtime license policy."""
+"""Inventory locked Python dependencies and enforce scope-specific license policy."""
 
 from __future__ import annotations
 
@@ -74,11 +74,20 @@ def installed_package_names(requirements: dict[str, Requirement]) -> list[str]:
     return names
 
 
+def lock_paths_for_scope(scope: str) -> list[Path]:
+    if scope == "runtime":
+        names = ["requirements.txt"]
+    elif scope == "voice":
+        names = ["requirements.txt", "requirements-voice.txt"]
+    elif scope == "security":
+        names = ["requirements-security.txt"]
+    else:
+        raise ValueError("Unsupported dependency license scope")
+    return [ROOT / name for name in names]
+
+
 def run_license_report(scope: str, report_path: Path) -> None:
-    lock_names = ["requirements.txt"]
-    if scope == "voice":
-        lock_names.append("requirements-voice.txt")
-    requirements = locked_requirements([ROOT / name for name in lock_names])
+    requirements = locked_requirements(lock_paths_for_scope(scope))
     packages = installed_package_names(requirements)
     report_path = report_path.resolve()
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,6 +100,8 @@ def run_license_report(scope: str, report_path: Path) -> None:
         "--packages",
         *packages,
     ]
+    if scope == "security":
+        base_command.insert(5, "--with-system")
     subprocess.run(
         [*base_command[:5], f"--output-file={report_path}", *base_command[5:]],
         cwd=ROOT,
@@ -102,7 +113,7 @@ def run_license_report(scope: str, report_path: Path) -> None:
     if missing:
         raise RuntimeError("License report omitted locked packages: " + ", ".join(sorted(missing)))
 
-    policy = ["--fail-on=UNKNOWN"] if scope == "voice" else [
+    policy = ["--fail-on=UNKNOWN"] if scope in {"voice", "security"} else [
         f"--allow-only={ALLOWED_RUNTIME_LICENSES}"
     ]
     subprocess.run([*base_command, *policy], cwd=ROOT, check=True)
@@ -110,7 +121,7 @@ def run_license_report(scope: str, report_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", choices=("runtime", "voice"), required=True)
+    parser.add_argument("--scope", choices=("runtime", "voice", "security"), required=True)
     parser.add_argument("--report-dir", type=Path, default=ROOT)
     args = parser.parse_args()
     run_license_report(args.scope, args.report_dir / f"license-report-{args.scope}.json")
