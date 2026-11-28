@@ -27,10 +27,27 @@ class CiPolicyTests(unittest.TestCase):
 
     def test_ci_enforces_hashes_and_runs_advisory_audit_with_cyclonedx_output(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("--require-hashes -r requirements.txt -r requirements-security.txt", workflow)
+        self.assertIn("--require-hashes -r requirements.txt", workflow)
         self.assertIn("--requirement requirements.txt --strict --require-hashes", workflow)
         self.assertIn("--format cyclonedx-json --output sbom.cdx.json", workflow)
         self.assertIn("--requirement requirements-security.txt --strict --require-hashes", workflow)
+
+    def test_python_310_skips_scanner_with_no_supported_vulnerability_fix(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        security_requirements = (ROOT / "requirements-security.txt").read_text(encoding="utf-8")
+        self.assertIn(
+            "if: matrix.python-version != '3.10'\n        run: python -m pip install --no-input --require-hashes -r requirements-security.txt",
+            workflow,
+        )
+        self.assertIn(
+            "if: matrix.python-version != '3.10'\n        run: python -m pip_audit --requirement requirements-security.txt --strict --require-hashes",
+            workflow,
+        )
+        self.assertIn("filelock==4.3.1 ; python_full_version >= '3.11'", security_requirements)
+        self.assertNotRegex(
+            security_requirements,
+            r"(?m)^filelock==.*python_full_version < '3\.11'",
+        )
 
     def test_optional_whisper_dependencies_are_only_installed_on_python_312_without_weights(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
