@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "notes": [
+    {
+      "id": 1,
+      "label": "Release checklist",
+      "text": "The release process requires staging verification, owner signoff, rollback planning, and release notes."
+    },
+    {
+      "id": 2,
+      "label": "Incident response runbook",
+      "text": "For production incidents, notify the on-call engineer, record the timeline, restore service, and write a postmortem."
+    },
+    {
+      "id": 3,
+      "label": "Model evaluation guide",
+      "text": "Evaluate retrieval using relevant-source recall, mean reciprocal rank, and abstention checks."
+    },
+    {
+      "id": 4,
+      "label": "Home garden notes",
+      "text": "Basil and rosemary need sunny windows, moderate water, and well-drained soil."
+    },
+    {
+      "id": 5,
+      "label": "Local server setup",
+      "text": "Run the Python server on loopback at 127.0.0.1 and keep tools disabled until explicitly enabled."
+    }
+  ],
+  "cases": [
+    {"query": "release staging signoff rollback", "relevant_note_ids": [1]},
+    {"query": "incident on-call postmortem timeline", "relevant_note_ids": [2]},
+    {"query": "retrieval recall reciprocal rank", "relevant_note_ids": [3]},
+    {"query": "basil rosemary sunny soil", "relevant_note_ids": [4]},
+    {"query": "loopback server disabled tools", "relevant_note_ids": [5]},
+    {"query": "legal filing deadline", "relevant_note_ids": []}
+  ]
+}

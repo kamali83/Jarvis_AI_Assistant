@@ -1,0 +1,3 @@
+# Direct dependencies for opt-in encrypted cross-conversation memory.
+cryptography>=50,<51
+keyring>=25,<27

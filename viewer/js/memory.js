@@ -1,0 +1,190 @@
+/* Explicit, user-managed persistent memory controls. */
+(function () {
+  const toggleBtn = document.getElementById("memory-toggle");
+  const panel = document.getElementById("memory-panel");
+  const statusEl = document.getElementById("memory-status");
+  const enabledInput = document.getElementById("memory-enabled");
+  const cloudInput = document.getElementById("memory-cloud-context");
+  const retentionInput = document.getElementById("memory-retention");
+  const consentInput = document.getElementById("memory-consent");
+  const cloudConsentInput = document.getElementById("memory-cloud-consent");
+  const sensitiveConsentInput = document.getElementById("memory-sensitive-consent");
+  const textInput = document.getElementById("memory-text");
+  const typeInput = document.getElementById("memory-type");
+  const itemsEl = document.getElementById("memory-list");
+  const saveSettingsBtn = document.getElementById("memory-save-settings");
+  const saveBtn = document.getElementById("memory-save");
+  const clearAllBtn = document.getElementById("memory-clear-all");
+  let secureStoreReady = false;
+  let memoryCount = 0;
+
+  function setStatus(message) {
+    if (statusEl) statusEl.textContent = message;
+  }
+
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Memory request failed.");
+    return data;
+  }
+
+  function postJson(url, payload) {
+    return requestJson(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  function renderItems(items) {
+    itemsEl.textContent = "";
+    memoryCount = items.length;
+    clearAllBtn.disabled = memoryCount === 0;
+    items.forEach((item) => {
+      const card = document.createElement("section");
+      card.className = "memory-item";
+      const meta = document.createElement("span");
+      meta.className = "memory-item-meta";
+      meta.textContent = `${item.memory_type} · ${new Date(item.created_at * 1000).toLocaleString()} · expires ${new Date(item.expires_at * 1000).toLocaleDateString()}`;
+      const editor = document.createElement("textarea");
+      editor.className = "memory-field memory-text";
+      editor.maxLength = 4000;
+      editor.value = item.text;
+      editor.setAttribute("aria-label", `Edit ${item.memory_type} memory`);
+      const actions = document.createElement("div");
+      actions.className = "memory-actions";
+      const updateBtn = document.createElement("button");
+      updateBtn.type = "button";
+      updateBtn.className = "focus-action";
+      updateBtn.textContent = "Save correction";
+      updateBtn.addEventListener("click", async () => {
+        updateBtn.disabled = true;
+        try {
+          await postJson("/memory/update", {
+            id: item.id,
+            text: editor.value,
+            confirm: true,
+            sensitive_consent: Boolean(sensitiveConsentInput.checked),
+          });
+          setStatus("Memory updated; active conversation history cleared.");
+          await refresh(true);
+        } catch (error) {
+          setStatus(error.message || "Memory update failed.");
+        } finally {
+          updateBtn.disabled = false;
+        }
+      });
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "focus-action";
+      deleteBtn.textContent = "Delete";
+      deleteBtn.addEventListener("click", async () => {
+        if (!window.confirm("Delete this saved memory?")) return;
+        deleteBtn.disabled = true;
+        try {
+          await postJson("/memory/delete", { id: item.id, confirm: true });
+          setStatus("Memory deleted; active conversation history cleared.");
+          await refresh(true);
+        } catch (error) {
+          setStatus(error.message || "Memory deletion failed.");
+        } finally {
+          deleteBtn.disabled = false;
+        }
+      });
+      actions.append(updateBtn, deleteBtn);
+      card.append(meta, editor, actions);
+      itemsEl.appendChild(card);
+    });
+  }
+
+  async function refresh(loadItems = false) {
+    try {
+      const status = await requestJson("/memory/status");
+      secureStoreReady = Boolean(status.secure_keyring_backend_supported);
+      enabledInput.checked = Boolean(status.enabled);
+      cloudInput.checked = Boolean(status.allow_cloud_context);
+      retentionInput.value = String(status.retention_days || 90);
+      consentInput.checked = Boolean(status.enabled);
+      cloudConsentInput.checked = Boolean(status.allow_cloud_context);
+      enabledInput.disabled = !secureStoreReady;
+      saveSettingsBtn.disabled = !secureStoreReady;
+      saveBtn.disabled = !secureStoreReady || !status.enabled;
+      setStatus(
+        secureStoreReady
+          ? `Encrypted memory ${status.enabled ? "enabled" : "disabled"} · ${status.count} item(s)`
+          : "Supported OS keyring backend not detected; memory remains disabled"
+      );
+      if (loadItems) {
+        const memories = await requestJson("/memory");
+        renderItems(memories.items || []);
+      }
+    } catch (error) {
+      setStatus(error.message || "Unable to load saved memories.");
+      if (saveBtn) saveBtn.disabled = true;
+      if (saveSettingsBtn) saveSettingsBtn.disabled = true;
+    }
+  }
+
+  if (toggleBtn && panel) {
+    toggleBtn.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      toggleBtn.setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) refresh(true);
+    });
+  }
+
+  saveSettingsBtn.addEventListener("click", async () => {
+    saveSettingsBtn.disabled = true;
+    try {
+      const data = await postJson("/memory/settings", {
+        enabled: enabledInput.checked,
+        retention_days: Number(retentionInput.value),
+        allow_cloud_context: cloudInput.checked,
+        consent: consentInput.checked,
+        cloud_consent: cloudConsentInput.checked,
+      });
+      setStatus(`Memory settings saved · ${data.status.count} item(s)`);
+      await refresh(true);
+    } catch (error) {
+      setStatus(error.message || "Memory settings were not saved.");
+    } finally {
+      saveSettingsBtn.disabled = !secureStoreReady;
+    }
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    saveBtn.disabled = true;
+    try {
+      await postJson("/memory/save", {
+        text: textInput.value,
+        memory_type: typeInput.value,
+        confirm: true,
+        sensitive_consent: sensitiveConsentInput.checked,
+      });
+      textInput.value = "";
+      setStatus("Memory saved encrypted on this device.");
+      await refresh(true);
+    } catch (error) {
+      setStatus(error.message || "Memory was not saved.");
+    } finally {
+      saveBtn.disabled = !secureStoreReady || !enabledInput.checked;
+    }
+  });
+
+  clearAllBtn.addEventListener("click", async () => {
+    if (!window.confirm("Permanently delete every memory and its encryption key?")) return;
+    clearAllBtn.disabled = true;
+    try {
+      await postJson("/memory/delete-all", { confirm: true });
+      setStatus("All encrypted memories and their key were deleted.");
+      await refresh(true);
+    } catch (error) {
+      setStatus(error.message || "Memory could not be completely deleted.");
+    } finally {
+      clearAllBtn.disabled = memoryCount === 0;
+    }
+  });
+
+  refresh();
+})();

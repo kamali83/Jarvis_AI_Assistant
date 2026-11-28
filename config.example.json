@@ -1,0 +1,25 @@
+{
+  "enabled_tools": [],
+  "agents": [
+    {
+      "id": "cloud",
+      "provider": "openai_compatible",
+      "base_url": "https://api.openai.com/v1",
+      "model": "REPLACE_WITH_A_SUPPORTED_MODEL_ID",
+      "api_key_env": "OPENAI_API_KEY"
+    },
+    {
+      "id": "local",
+      "provider": "openai_compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "REPLACE_WITH_A_MODEL_INSTALLED_IN_OLLAMA"
+    },
+    {
+      "id": "anthropic",
+      "provider": "anthropic",
+      "model": "REPLACE_WITH_A_SUPPORTED_ANTHROPIC_MODEL_ID",
+      "api_key_env": "ANTHROPIC_API_KEY"
+    }
+  ],
+  "synthesis_agent": "cloud"
+}

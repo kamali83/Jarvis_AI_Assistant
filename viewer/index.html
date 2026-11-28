@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. — Knowledge Galaxy</title>
+  <style>
+    :root {
+      --bg: #020409;
+      --panel: rgba(8, 15, 28, 0.84);
+      --border: rgba(88, 196, 255, 0.24);
+      --accent: #58c4ff;
+      --amber: #f6b93b;
+      --text: #e6f1ff;
+      --muted: #8aa4c4;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    #galaxy-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud-header {
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(12px);
+      pointer-events: auto;
+    }
+    .reactor-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .hud-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .hud-stats {
+      font-size: 12px;
+      color: var(--muted);
+      border-left: 1px solid var(--border);
+      padding-left: 12px;
+    }
+    .side-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      bottom: 96px;
+      width: min(360px, calc(100vw - 32px));
+      z-index: 25;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(16px);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateX(calc(100% + 32px));
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+    }
+    .side-panel.open {
+      transform: translateX(0);
+    }
+    .panel-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .panel-group {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(88, 196, 255, 0.12);
+      border: 1px solid rgba(88, 196, 255, 0.28);
+      border-radius: 999px;
+      padding: 3px 10px;
+      margin-bottom: 6px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 650;
+      line-height: 1.25;
+      color: var(--text);
+    }
+    .panel-close {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .panel-close:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+    .panel-excerpt {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: #cfe0f5;
+      white-space: pre-wrap;
+      margin: 0;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .panel-neighbors-label {
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .panel-neighbors {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .neighbor-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .neighbor-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .legend {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .ask-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      width: min(680px, calc(100vw - 32px));
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .answer-card {
+      display: none;
+      background: rgba(8, 15, 28, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      backdrop-filter: blur(16px);
+      pointer-events: auto;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+    .answer-card.visible {
+      display: block;
+    }
+    .answer-text {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .answer-meta {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--accent);
+    }
+    .answer-feedback {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .answer-feedback[hidden] {
+      display: none;
+    }
+    .agent-responses {
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      pointer-events: auto;
+    }
+    .agent-responses.visible {
+      display: grid;
+    }
+    .agent-response {
+      min-width: 0;
+      padding: 9px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      background: rgba(8, 15, 28, 0.92);
+    }
+    .agent-response-title {
+      margin: 0 0 5px;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .agent-response-body {
+      margin: 0;
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .agent-options {
+      display: none;
+      align-self: flex-start;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: auto;
+    }
+    .agent-options.visible {
+      display: block;
+    }
+    .local-tts-option {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      align-self: flex-start;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: auto;
+    }
+    .voice-language-option {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-self: flex-start;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: auto;
+    }
+    .voice-language-option select {
+      max-width: min(220px, 55vw);
+      padding: 4px 6px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+    }
+    .local-whisper-option {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-self: flex-start;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: auto;
+    }
+    .focus-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      pointer-events: auto;
+    }
+    .focus-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .focus-controls input {
+      width: 52px;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+    }
+    .focus-controls #focus-topic {
+      width: 120px;
+    }
+    .focus-action {
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: rgba(88, 196, 255, 0.1);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .focus-action:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+    .focus-status {
+      flex: 1 1 130px;
+      min-width: 0;
+      color: var(--accent);
+    }
+    .focus-view {
+      width: min(520px, calc(100vw - 32px));
+      padding: 22px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #080f1c;
+      color: var(--text);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+      pointer-events: auto;
+    }
+    .focus-view::backdrop {
+      background: rgba(2, 4, 9, 0.9);
+      backdrop-filter: blur(8px);
+    }
+    .focus-view[open] { display: block; }
+    .focus-view[hidden] { display: none; }
+    .focus-view-header, .focus-view-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .focus-view-title { margin: 0; font-size: 14px; letter-spacing: 0.08em; }
+    .focus-view-clock {
+      margin: 24px 0 8px;
+      color: var(--accent);
+      font-size: clamp(42px, 12vw, 72px);
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .focus-view-topic, .focus-view-status { text-align: center; }
+    .focus-view-topic { color: var(--muted); overflow-wrap: anywhere; }
+    .focus-view-status { min-height: 1.5em; }
+    .focus-view-actions { justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+    .holo-dialog {
+      width: min(760px, calc(100vw - 32px));
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #080f1c;
+      color: var(--text);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+      pointer-events: auto;
+    }
+    .holo-dialog::backdrop { background: rgba(2, 4, 9, 0.92); backdrop-filter: blur(8px); }
+    .holo-dialog[open] { display: block; }
+    .holo-dialog[hidden] { display: none; }
+    .holo-header, .holo-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .holo-title { margin: 0; font-size: 14px; letter-spacing: 0.08em; }
+    .holo-stage {
+      position: relative;
+      width: 100%;
+      max-height: 58vh;
+      margin-top: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #020409;
+      aspect-ratio: 4 / 3;
+    }
+    .holo-stage video, .holo-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .holo-stage canvas { pointer-events: none; }
+    .holo-status { min-height: 1.5em; color: var(--muted); }
+    .holo-actions { justify-content: center; flex-wrap: wrap; }
+    .teardown-dialog {
+      width: min(680px, calc(100vw - 32px));
+      max-height: min(80vh, 680px);
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #080f1c;
+      color: var(--text);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+      pointer-events: auto;
+    }
+    .teardown-dialog::backdrop { background: rgba(2, 4, 9, 0.92); backdrop-filter: blur(8px); }
+    .teardown-dialog[open] { display: block; }
+    .teardown-dialog[hidden] { display: none; }
+    .teardown-header, .teardown-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .teardown-title { margin: 0; font-size: 14px; letter-spacing: 0.08em; }
+    .teardown-report { max-height: 52vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+    .gmail-tools, .phone-tools {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      pointer-events: auto;
+    }
+    .phone-tools { min-width: min(260px, calc(100vw - 32px)); }
+    .phone-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+    .phone-call-id { width: min(220px, 60vw); padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: rgba(255, 255, 255, 0.06); color: var(--text); }
+    .phone-status { min-height: 1.4em; color: var(--accent); overflow-wrap: anywhere; }
+    .gmail-toolbar, .gmail-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .gmail-status { color: var(--accent); }
+    .gmail-panel[hidden], .gmail-preview[hidden] { display: none; }
+    .gmail-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .gmail-field {
+      min-width: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font: inherit;
+    }
+    .gmail-field-full { grid-column: 1 / -1; }
+    .gmail-body { min-height: 90px; resize: vertical; }
+    .gmail-preview {
+      grid-column: 1 / -1;
+      max-height: 130px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.24);
+      font: inherit;
+    }
+    .memory-tools {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      pointer-events: auto;
+    }
+    .memory-toolbar, .memory-settings, .memory-entry, .memory-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .memory-panel[hidden], .memory-list[hidden] { display: none; }
+    .memory-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 300px;
+      overflow: auto;
+    }
+    .memory-settings label, .memory-entry label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .memory-field {
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font: inherit;
+    }
+    .memory-text {
+      width: 100%;
+      min-height: 60px;
+      resize: vertical;
+    }
+    .memory-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.2);
+    }
+    .memory-item-meta { color: var(--accent); }
+    .memory-status { color: var(--accent); }
+    .workflow-tools {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 11px;
+      pointer-events: auto;
+    }
+    .workflow-panel[hidden] { display: none; }
+    .workflow-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 220px;
+      overflow: auto;
+    }
+    .google-read-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .workflow-hint {
+      margin: 0 0 4px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.4;
+    }
+    .workflow-input, .workflow-step {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.22);
+      color: var(--text);
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .workflow-input { min-height: 55px; resize: vertical; }
+    .workflow-step { max-height: 120px; overflow: auto; }
+    .workflow-status { color: var(--accent); }
+    .ask-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 8px 6px 18px;
+      backdrop-filter: blur(16px);
+      pointer-events: auto;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    }
+    .ask-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14.5px;
+    }
+    .ask-input::placeholder {
+      color: var(--muted);
+    }
+    .ask-btn {
+      background: rgba(88, 196, 255, 0.16);
+      border: 1px solid rgba(88, 196, 255, 0.38);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .ask-btn:hover {
+      background: rgba(88, 196, 255, 0.28);
+    }
+    .mic-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text);
+      border-radius: 50%;
+      width: 36px;
+      height: 36px;
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mic-btn.listening {
+      background: rgba(246, 185, 59, 0.24);
+      border-color: var(--amber);
+      box-shadow: 0 0 14px rgba(246, 185, 59, 0.5);
+    }
+    .model-chip, .filming-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      background: rgba(88, 196, 255, 0.1);
+    }
+    .filming-pill {
+      display: none;
+      color: #fb7185;
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.14);
+    }
+    .filming-pill.active {
+      display: inline-block;
+    }
+    .reflex-strip {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .reflex-strip.visible {
+      display: flex;
+    }
+    .strip-chip {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(8, 15, 28, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 2px 9px;
+    }
+    .strip-chip.strip-warn {
+      color: #fb7185;
+      border-color: rgba(251, 113, 133, 0.5);
+    }
+    .status-line {
+      min-height: 16px;
+      font-size: 12px;
+      color: var(--amber);
+      padding-left: 16px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .status-line.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="galaxy-container"></div>
+
+  <header class="hud-header">
+    <div class="reactor-dot" id="reactor-dot"></div>
+    <span class="hud-title">J.A.R.V.I.S. // Knowledge Galaxy</span>
+    <span class="hud-stats" id="hud-stats">Loading…</span>
+    <span class="model-chip" id="model-chip">Opus</span>
+    <span class="filming-pill" id="filming-pill">● FILMING</span>
+  </header>
+
+  <aside class="side-panel" id="side-panel" aria-label="Note details">
+    <div class="panel-top">
+      <div>
+        <span class="panel-group" id="panel-group">group</span>
+        <h2 class="panel-title" id="panel-title">Select a node</h2>
+      </div>
+      <button class="panel-close" id="panel-close" title="Close panel">&times;</button>
+    </div>
+    <p class="panel-excerpt" id="panel-excerpt"></p>
+    <div class="panel-neighbors-label">Connected Notes</div>
+    <div class="panel-neighbors" id="panel-neighbors"></div>
+  </aside>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="ask-dock">
+    <section class="workflow-tools" aria-label="Workflow planner">
+      <div class="gmail-toolbar">
+        <button class="focus-action" id="workflow-toggle" type="button" aria-expanded="false">Plan workflow</button>
+        <span class="workflow-status" id="workflow-status" role="status" aria-live="polite">No workflow planned</span>
+      </div>
+      <div class="workflow-panel" id="workflow-panel" hidden>
+        <div class="google-read-controls">
+          <button class="focus-action" id="google-read-connect" type="button" disabled>Connect read-only Google</button>
+          <span id="google-read-status" role="status" aria-live="polite">Checking read-only access…</span>
+        </div>
+        <p class="workflow-hint" id="telegram-status" role="status" aria-live="polite">Checking Telegram configuration…</p>
+        <p class="workflow-hint">Google's Gmail read-only scope can access full messages, but Jarvis requests only headers and a short snippet; Calendar is read-only. No account data is fetched until you review and explicitly start a plan.</p>
+        <textarea class="workflow-input" id="workflow-task" maxlength="2000" placeholder="Describe a task using enabled Jarvis tools…" aria-label="Workflow task"></textarea>
+        <div class="gmail-actions">
+          <button class="focus-action" id="workflow-plan" type="button">Create plan</button>
+          <button class="focus-action" id="workflow-start" type="button" disabled>Start read-only steps</button>
+          <button class="focus-action" id="workflow-approve" type="button" hidden>Approve this write step</button>
+          <button class="focus-action" id="workflow-cancel" type="button" disabled>Cancel plan</button>
+        </div>
+        <div id="workflow-results" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="memory-tools" aria-label="Persistent memory controls">
+      <div class="memory-toolbar">
+        <button class="focus-action" id="memory-toggle" type="button" aria-expanded="false">Memory</button>
+        <span class="memory-status" id="memory-status" role="status" aria-live="polite">Checking secure memory…</span>
+      </div>
+      <div class="memory-panel" id="memory-panel" hidden>
+        <div class="memory-settings">
+          <label><input id="memory-enabled" type="checkbox" /> Enable persistent memory</label>
+          <label><input id="memory-cloud-context" type="checkbox" /> Allow memories with cloud models</label>
+          <label for="memory-retention">Retention days
+            <input class="memory-field" id="memory-retention" type="number" min="1" max="3650" value="90" />
+          </label>
+          <label><input id="memory-consent" type="checkbox" /> I consent to storing approved memories</label>
+          <label><input id="memory-cloud-consent" type="checkbox" /> I consent to sending retrieved memories to cloud models</label>
+          <button class="focus-action" id="memory-save-settings" type="button">Save settings</button>
+        </div>
+        <div class="memory-entry">
+          <select class="memory-field" id="memory-type" aria-label="Memory type">
+            <option value="semantic">Fact</option>
+            <option value="preference">Preference</option>
+            <option value="episode">Past event</option>
+            <option value="project">Project context</option>
+            <option value="lesson">Lesson or correction</option>
+          </select>
+          <label><input id="memory-sensitive-consent" type="checkbox" /> This item may contain sensitive information</label>
+          <textarea class="memory-field memory-text" id="memory-text" maxlength="4000" placeholder="Save a fact, preference, correction, or project context explicitly…"></textarea>
+          <button class="focus-action" id="memory-save" type="button">Save this memory</button>
+          <button class="focus-action" id="memory-clear-all" type="button">Delete all memories</button>
+        </div>
+        <div class="memory-list" id="memory-list"></div>
+      </div>
+    </section>
+    <section class="gmail-tools" aria-label="Gmail draft tools">
+      <div class="gmail-toolbar">
+        <button class="focus-action" id="gmail-toggle" type="button" aria-expanded="false">Gmail draft</button>
+        <button class="focus-action" id="gmail-connect" type="button">Connect Gmail</button>
+        <span class="gmail-status" id="gmail-status" role="status" aria-live="polite">Checking Gmail connection…</span>
+      </div>
+      <form class="gmail-panel" id="gmail-panel" hidden>
+        <input class="gmail-field" id="gmail-to" type="email" maxlength="254" placeholder="Recipient email" aria-label="Recipient email" required />
+        <input class="gmail-field" id="gmail-subject" type="text" maxlength="255" placeholder="Subject" aria-label="Email subject" required />
+        <textarea class="gmail-field gmail-field-full gmail-body" id="gmail-body" maxlength="20000" placeholder="Plain-text message" aria-label="Plain-text message" required></textarea>
+        <div class="gmail-actions gmail-field-full">
+          <button class="focus-action" id="gmail-preview-button" type="button">Preview draft</button>
+          <button class="focus-action" id="gmail-confirm-button" type="button" disabled>Confirm create draft</button>
+        </form>
+        <pre class="gmail-preview" id="gmail-preview" hidden></pre>
+      </div>
+    </section>
+    <section class="phone-tools" aria-labelledby="phone-title">
+      <div class="gmail-toolbar">
+        <strong id="phone-title">Retell call status</strong>
+        <span class="phone-status" id="phone-config-status" role="status" aria-live="polite">Checking local configuration…</span>
+      </div>
+      <div class="phone-actions">
+        <input class="phone-call-id" id="phone-call-id" type="text" maxlength="128" autocomplete="off" placeholder="Call ID" aria-label="Retell call ID" />
+        <button class="focus-action" id="phone-check-status" type="button">Check status</button>
+      </div>
+      <span class="phone-status" id="phone-result" role="status" aria-live="polite"></span>
+    </section>
+    <div class="focus-controls" aria-label="Focus timer controls">
+      <label for="focus-duration">Minutes
+        <input id="focus-duration" type="number" min="1" max="180" value="25" />
+      </label>
+      <label for="focus-topic">Task
+        <input id="focus-topic" type="text" maxlength="120" placeholder="optional" />
+      </label>
+      <button class="focus-action" id="focus-start" type="button">Start</button>
+      <button class="focus-action" id="focus-pause" type="button">Pause</button>
+      <button class="focus-action" id="focus-resume" type="button">Resume</button>
+      <button class="focus-action" id="focus-end" type="button">End</button>
+      <button class="focus-action" id="focus-view-open" type="button" aria-haspopup="dialog" aria-controls="focus-view" aria-expanded="false" disabled>Focus view</button>
+      <span class="focus-status" id="focus-status" role="status" aria-live="polite">Focus idle</span>
+    </div>
+    <dialog class="focus-view" id="focus-view" aria-labelledby="focus-view-title">
+      <div class="focus-view-header">
+        <h2 class="focus-view-title" id="focus-view-title">Focus session</h2>
+        <button class="focus-action" id="focus-view-close" type="button">Exit focus view</button>
+      </div>
+      <p class="focus-view-clock" id="focus-view-clock" role="timer" aria-live="off">25:00</p>
+      <p class="focus-view-topic" id="focus-view-topic"></p>
+      <p class="focus-view-status" id="focus-view-status" role="status" aria-live="polite"></p>
+      <div class="focus-view-actions">
+        <button class="focus-action" id="focus-view-pause" type="button">Pause</button>
+        <button class="focus-action" id="focus-view-resume" type="button">Resume</button>
+        <button class="focus-action" id="focus-view-end" type="button">End session</button>
+      </div>
+    </dialog>
+    <div class="answer-card" id="answer-card" aria-live="polite">
+      <p class="answer-text" id="answer-text"></p>
+      <div class="answer-meta" id="answer-meta"></div>
+      <div class="answer-feedback" id="answer-feedback" hidden>
+        <span>Was this answer helpful?</span>
+        <button class="focus-action" id="feedback-helpful" type="button">Yes</button>
+        <button class="focus-action" id="feedback-not-helpful" type="button">No</button>
+        <span id="feedback-status" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="agent-responses" id="agent-responses" aria-label="Individual model responses"></div>
+    <div class="reflex-strip" id="reflex-strip"></div>
+    <div class="status-line" id="status-line"></div>
+    <label class="agent-options" id="agent-options">
+      <input type="checkbox" id="synthesize-toggle" /> Synthesize the agent responses
+    </label>
+    <label class="voice-language-option" for="voice-language">
+      <span>Speech language</span>
+      <select id="voice-language" aria-label="Speech language"></select>
+      <span id="voice-language-status" role="status" aria-live="polite"></span>
+    </label>
+    <label class="local-tts-option">
+      <input type="checkbox" id="local-tts-toggle" /> Use local device speech only
+      <span id="local-tts-status" role="status" aria-live="polite"></span>
+    </label>
+    <label class="local-whisper-option">
+      <input type="checkbox" id="local-whisper-toggle" disabled /> Use local Whisper for microphone input
+      <span id="local-voice-status" role="status" aria-live="polite">Checking local Whisper worker…</span>
+    </label>
+    <form class="ask-form" id="ask-form">
+      <input
+        class="ask-input"
+        id="ask-input"
+        type="text"
+        placeholder="Ask JARVIS anything from your notes…"
+        autocomplete="off"
+      />
+      <button class="mic-btn" id="sight-btn" type="button" title="Share screen frame (/see)">👁</button>
+      <button class="mic-btn" id="holo-btn" type="button" title="Open local HOLO hand-tracking controls; camera remains off until started">🖐</button>
+      <button class="mic-btn" id="teardown-open" type="button" title="Inspect this JARVIS page locally; read-only">🔎</button>
+      <button class="mic-btn" id="mic-btn" type="button" title="Speak to JARVIS" aria-pressed="false">🎙</button>
+      <button class="ask-btn" type="submit">Ask</button>
+    </form>
+    <dialog class="holo-dialog" id="holo-dialog" aria-labelledby="holo-title">
+      <div class="holo-header">
+        <h2 class="holo-title" id="holo-title">HOLO local hand tracking</h2>
+        <button class="focus-action" id="holo-close" type="button">Close</button>
+      </div>
+      <p>Camera is off until you start. Frames stay in this browser and are not uploaded. Pinch once to pause or resume the decorative orbit; show a peace sign to reset the camera. These gestures do not open notes or trigger external actions.</p>
+      <div class="holo-stage">
+        <video id="holo-video" autoplay muted playsinline aria-label="Local camera preview"></video>
+        <canvas id="holo-canvas" aria-hidden="true"></canvas>
+      </div>
+      <p class="holo-status" id="holo-status" role="status" aria-live="polite">Run the local HOLO asset setup before starting.</p>
+      <div class="holo-actions">
+        <button class="focus-action" id="holo-start" type="button">Start local tracking</button>
+        <button class="focus-action" id="holo-stop" type="button" disabled>Stop tracking</button>
+      </div>
+    </dialog>
+    <dialog class="teardown-dialog" id="teardown-dialog" aria-labelledby="teardown-title">
+      <div class="teardown-header">
+        <h2 class="teardown-title" id="teardown-title">Local JARVIS page inspection</h2>
+        <button class="focus-action" id="teardown-close" type="button">Close</button>
+      </div>
+      <p>This read-only report includes page structure and resource hostnames only. It omits page text, form values, screenshots, and user content; it is not uploaded or saved.</p>
+      <div class="teardown-actions">
+        <button class="focus-action" id="teardown-refresh" type="button">Refresh report</button>
+      </div>
+      <pre class="teardown-report" id="teardown-report" role="status" aria-live="polite">Click Refresh report to inspect this page.</pre>
+    </dialog>
+  </div>
+
+  <script src="https://unpkg.com/3d-force-graph@1.73.3/dist/3d-force-graph.min.js" integrity="sha384-SIcVySj+Cd1g+cwoLNCdr/osXU15HLXCxfaSzFNkZICYeKS7I2YxhyggCijT8JHA" crossorigin="anonymous"></script>
+  <script src="graph-data.js"></script>
+  <script src="js/panel.js"></script>
+  <script src="js/galaxy.js"></script>
+  <script src="js/local-voice.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/local-voice.js"></script>
+  <script src="js/strip.js"></script>
+  <script src="js/focus.js"></script>
+  <script src="js/holo.js"></script>
+  <script src="js/google-drafts.js"></script>
+  <script src="js/phone.js"></script>
+  <script src="js/google-read.js"></script>
+  <script src="js/telegram.js"></script>
+  <script src="js/memory.js"></script>
+  <script src="js/workflows.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/teardown.js"></script>
+</body>
+</html>

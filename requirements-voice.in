@@ -1,0 +1,4 @@
+# Optional local speech-to-text worker; CTranslate2 model weights are provisioned separately.
+faster-whisper==1.2.1
+# Keep a CPython 3.10-compatible PyAV wheel for the Python 3.12 worker.
+av<18
