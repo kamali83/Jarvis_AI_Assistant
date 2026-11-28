@@ -10,7 +10,7 @@
 
 ## Hosted source and CI status — 2026-11-28
 
-- The source import was merged to `main`; the README and license-inventory follow-up is in [PR #5](https://github.com/kamali83/Jarvis_AI_Assistant/pull/5).
+- The source import and README reorganization were merged to `main`; the current branch follow-up records the graph license inventory and unresolved PyAV/FFmpeg risk. The license follow-up has not yet been merged.
 - [Offline CI run #21](https://github.com/kamali83/Jarvis_AI_Assistant/actions/runs/46174335641) passed on Python 3.10, 3.12, and 3.14 with Node.js 22. The Python 3.10 job runs the application tests without the optional scanner toolchain; its patched `filelock` dependency requires Python 3.11+. Runtime/security audits and license checks pass in the Python 3.12 and 3.14 jobs.
 - Safe preflight now uses temporary synthetic graph and notes fixtures for HTTP readiness checks. When private notes are absent from a source-only checkout, graph freshness is explicitly skipped rather than reading ignored local graph data.
 - The pinned graph bundle's 33-package production closure was resolved from its source lockfile; npm tarball integrity and declared license texts were checked for all entries (17 MIT, 12 ISC, 4 BSD-3-Clause). The optional PyAV wheel's bundled FFmpeg is unresolved: its embedded build flags enable x264/x265, the vendor patch changes FFmpeg's license classification, and the referenced vendor archive currently returns 404. The Python package's BSD metadata does not settle the bundled-library terms; voice-enabled distribution remains blocked pending maintainer clarification or replacement.
