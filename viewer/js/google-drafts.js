@@ -10,16 +10,28 @@
   const previewBtn = document.getElementById("gmail-preview-button");
   const confirmBtn = document.getElementById("gmail-confirm-button");
   const previewEl = document.getElementById("gmail-preview");
+  const i18n = window.JarvisI18n;
   let approvalId = null;
 
   function setStatus(message) {
-    if (status) status.textContent = message;
+    if (i18n) i18n.setPlainText(status, message);
+    else if (status) status.textContent = message;
+  }
+
+  function setStatusKey(key, fallback, values = {}) {
+    if (i18n) i18n.setText(status, key, fallback, values);
+    else if (status) status.textContent = fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
+  function setPreviewText(value) {
+    if (i18n) i18n.setPlainText(previewEl, value);
+    else if (previewEl) previewEl.textContent = value;
   }
 
   async function requestJson(url, options) {
     const response = await fetch(url, options);
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Gmail request failed.");
+    if (!response.ok) throw new Error(data.error || (i18n ? i18n.t("gmail.requestFailed", "Gmail request failed.") : "Gmail request failed."));
     return data;
   }
 
@@ -33,9 +45,11 @@
         ["google.gmail.create_draft", "google.gmail.create_draft_from_plan"].includes(tool.id) && tool.enabled
       );
       if (!enabled) {
-        setStatus("Gmail draft tool is disabled in config.json");
+        setStatusKey("gmail.toolDisabled", "Gmail draft tool is disabled in config.json");
       } else {
-        setStatus(data.connected ? "Gmail connected · drafts only" : "Gmail not connected");
+        setStatusKey(data.connected ? "gmail.connectedDrafts" : "gmail.notConnected", data.connected
+          ? "Gmail connected · drafts only"
+          : "Gmail not connected");
       }
       if (connectBtn) connectBtn.disabled = !enabled || Boolean(data.connected);
     } catch (error) {
@@ -80,18 +94,20 @@
             body: bodyInput.value,
           }),
         });
-        previewEl.textContent = `To: ${data.preview.to}\nSubject: ${data.preview.subject}\n\n${data.preview.body}`;
+        setPreviewText(`To: ${data.preview.to}\nSubject: ${data.preview.subject}\n\n${data.preview.body}`);
         previewEl.hidden = false;
         if (data.tool_enabled && data.approval) {
           approvalId = data.approval.approval_id;
           confirmBtn.disabled = false;
-          setStatus(`Review the preview, then confirm within ${data.expires_in_seconds} seconds.`);
+          setStatusKey("gmail.previewConfirm", "Review the preview, then confirm within {{seconds}} seconds.", {
+            seconds: data.expires_in_seconds,
+          });
         } else {
           approvalId = null;
-          setStatus("Preview ready; the Gmail draft tool must be enabled in config.json before confirmation.");
+          setStatusKey("gmail.previewDisabled", "Preview ready; the Gmail draft tool must be enabled in config.json before confirmation.");
         }
       } catch (error) {
-        previewEl.textContent = "";
+        setPreviewText("");
         previewEl.hidden = true;
         setStatus(error.message || "Unable to create draft preview.");
       } finally {
@@ -112,13 +128,15 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "confirm", approval_id: confirmedApproval, confirm: true }),
         });
-        previewEl.textContent = "Draft created in Gmail Drafts. It was not sent.";
-        setStatus(`Draft saved · ${result.draft_id}`);
+        if (i18n) i18n.setText(previewEl, "gmail.draftCreated", "Draft created in Gmail Drafts. It was not sent.");
+        else previewEl.textContent = "Draft created in Gmail Drafts. It was not sent.";
+        setStatusKey("gmail.draftSaved", "Draft saved · {{id}}", { id: result.draft_id });
       } catch (error) {
         setStatus(error.message || "Draft creation failed. Check Gmail Drafts before retrying.");
       }
     });
   }
 
+  window.addEventListener("jarvis:ui-translations-applied", refreshStatus);
   refreshStatus();
 })();

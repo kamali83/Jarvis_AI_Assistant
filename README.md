@@ -20,6 +20,7 @@ JARVIS is a local-first Python application with a Markdown knowledge vault, a br
 - [Development, validation, and release](#development-validation-and-release)
 - [Answer feedback and evaluation](#answer-feedback-and-offline-evaluation)
 - [Voice](#voice)
+  - [Interface translation](#interface-translation)
 - [Memory](#memory)
 - [Operational limits](#operational-limits)
 
@@ -227,6 +228,12 @@ It reports source recall@k, mean reciprocal rank, and abstention accuracy for a 
 
 ## Voice
 
+### Interface translation
+
+Open **Interface language**, choose one of the 16 supported locale presets and a configured model, accept the disclosure, then select **Translate interface**. Translation is opt-in and applies to the fixed, catalogued JARVIS interface strings; model-generated translations may be inaccurate and should be reviewed. The browser caches completed translations locally by language, model, and catalog version. English remains the fallback until the selected catalog is complete.
+
+Translation requests contain only allowlisted keys and fixed English interface text. They do not include chat questions, answers, notes, memories, or speech transcripts. The speech-language selector is separate: it controls speech recognition/synthesis and response-language hints, not interface translation.
+
 ### Browser voice test plan
 
 Use Chrome or Edge at `http://127.0.0.1:4700/` and allow microphone access when prompted:
@@ -239,7 +246,7 @@ Use Chrome or Edge at `http://127.0.0.1:4700/` and allow microphone access when 
 
 The **Use local device speech only** option restricts text-to-speech to browser voices marked as local; if none are available, JARVIS does not fall back to a remote voice. The existing browser speech-recognition API may use a remote service unless the local Whisper option is ready and selected.
 
-Use the **Speech language** selector to choose one of 16 locale presets or a locale reported by an installed browser voice. The selected BCP-47 locale controls browser speech recognition/synthesis and adds a response-language instruction to every configured model agent and synthesis call; this adds no translation request, does not translate source notes, and model language quality varies. The preference resets on page reload, and static UI labels/voice commands remain English. Browser speech recognition may transmit microphone audio to the browser's recognition provider; selecting a locale does not make that service local. Local Whisper can use the English-only `tiny.en` model or the separately provisioned multilingual `tiny` model, if the selected language is in that model's verified language profile.
+Use the **Speech language** selector to choose one of 16 locale presets or a locale reported by an installed browser voice. The selected BCP-47 locale controls browser speech recognition/synthesis and adds a response-language instruction to every configured model agent and synthesis call; this adds no translation request and does not translate source notes. Speech language is separate from the opt-in interface translation described above. Model language quality varies. Browser speech recognition may transmit microphone audio to the browser's recognition provider; selecting a locale does not make that service local. Local Whisper can use the English-only `tiny.en` model or the separately provisioned multilingual `tiny` model, if the selected language is in that model's verified language profile.
 
 ### Optional local Whisper worker
 

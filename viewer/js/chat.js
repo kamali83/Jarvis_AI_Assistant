@@ -15,9 +15,19 @@
   const agentOptions = document.getElementById("agent-options");
   const synthesizeToggle = document.getElementById("synthesize-toggle");
   const statusLine = document.getElementById("status-line");
+  const i18n = window.JarvisI18n;
 
   const sessionId = "sess-" + Math.random().toString(36).slice(2, 10);
   let activeFeedbackId = null;
+
+  function t(key, fallback, values = {}) {
+    return i18n ? i18n.t(key, fallback, values) : fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
+  function setUiText(element, key, fallback, values = {}) {
+    if (i18n) i18n.setText(element, key, fallback, values);
+    else if (element) element.textContent = t(key, fallback, values);
+  }
 
   function setStatus(text, active) {
     if (!statusLine) return;
@@ -45,7 +55,7 @@
       title.textContent = `${entry.id || "Agent"}${entry.model ? ` · ${entry.model}` : ""}`;
       const body = document.createElement("p");
       body.className = "agent-response-body";
-      body.textContent = entry.status === "ok" ? entry.answer || "" : entry.error || "No response.";
+      body.textContent = entry.status === "ok" ? entry.answer || "" : entry.error || t("chat.noResponse", "No response.");
       card.append(title, body);
       agentResponses.appendChild(card);
     });
@@ -56,16 +66,21 @@
     answerText.textContent = text;
     activeFeedbackId = typeof feedbackId === "string" ? feedbackId : null;
     if (feedbackControls) feedbackControls.hidden = !activeFeedbackId && !feedbackUnavailable;
-    if (feedbackStatus) feedbackStatus.textContent = feedbackUnavailable ? "Feedback is temporarily unavailable." : "";
+    if (feedbackUnavailable) setUiText(feedbackStatus, "feedback.unavailable", "Feedback is temporarily unavailable.");
+    else if (i18n) i18n.setPlainText(feedbackStatus, "");
+    else if (feedbackStatus) feedbackStatus.textContent = "";
     feedbackButtons.forEach((button) => { button.disabled = Boolean(feedbackUnavailable); });
     if (Array.isArray(nodes) && nodes.length > 0 && window.JarvisGalaxy) {
       const labels = nodes
         .map((id) => window.JarvisGalaxy.graphData.nodes[id])
         .filter(Boolean)
         .map((n) => n.label);
-      answerMeta.textContent = labels.length ? "Sources: " + labels.join(" · ") : "";
+      if (labels.length) setUiText(answerMeta, "chat.sources", "Sources: {{items}}", { items: labels.join(" · ") });
+      else if (i18n) i18n.setPlainText(answerMeta, "");
+      else answerMeta.textContent = "";
     } else {
-      answerMeta.textContent = "";
+      if (i18n) i18n.setPlainText(answerMeta, "");
+      else answerMeta.textContent = "";
     }
     answerCard.classList.add("visible");
     renderAgentResponses(responses, synthesis);
@@ -74,7 +89,7 @@
   const REMEMBER_RE = /^\s*(?:remember\s+that|note\s+to\s+self|don['’]?t\s+let\s+me\s+forget|log\s+this)\b/i;
 
   async function submitRemember(rawText) {
-    setStatus("● recording note…", true);
+    setStatus(t("chat.recording", "● recording note…"), true);
     try {
       const res = await fetch("/remember", {
         method: "POST",
@@ -83,27 +98,27 @@
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showAnswer(data.error || "Unable to save note, sir.", []);
+        showAnswer(data.error || t("chat.rememberUnavailable", "Unable to save note, sir."), []);
         setStatus("", false);
         return;
       }
       if (window.JarvisGalaxy && data.node) {
         const inserted = window.JarvisGalaxy.addNodeLive(data.node, data.anchor_id, data.links);
         if (!inserted) {
-          const message = "The note was saved, but the galaxy could not synchronize. Reload the page to refresh it, sir.";
+          const message = t("chat.noteSyncFailed", "The note was saved, but the galaxy could not synchronize. Reload the page to refresh it, sir.");
           showAnswer(message, []);
           setStatus("", false);
           return;
         }
       }
-      const reply = data.reply || "Noted and indexed, sir.";
+      const reply = data.reply || t("chat.noteSaved", "Noted and indexed, sir.");
       showAnswer(reply, data.node ? [data.node.id] : []);
       setStatus("", false);
       if (window.JarvisVoice) {
         window.JarvisVoice.speak(reply);
       }
     } catch (err) {
-      showAnswer("Failed to reach /remember endpoint.", []);
+      showAnswer(t("chat.rememberFailed", "Failed to reach /remember endpoint."), []);
       setStatus("", false);
     }
   }
@@ -117,7 +132,7 @@
       return;
     }
 
-    setStatus("● thinking…", true);
+    setStatus(t("chat.thinking", "● thinking…"), true);
     try {
       const res = await fetch("/chat", {
         method: "POST",
@@ -132,7 +147,7 @@
       const data = await res.json();
       if (!res.ok) {
         if (data.focus && window.JarvisFocus) window.JarvisFocus.update(data.focus);
-        showAnswer(data.error || "Request failed.", [], data.agent_responses || []);
+        showAnswer(data.error || t("chat.requestFailed", "Request failed."), [], data.agent_responses || []);
         setStatus("", false);
         return;
       }
@@ -165,10 +180,10 @@
           const data = await response.json();
           if (!response.ok || !data.ok) throw new Error("Feedback submission failed");
           activeFeedbackId = null;
-          if (feedbackStatus) feedbackStatus.textContent = "Thank you for the feedback.";
+          setUiText(feedbackStatus, "feedback.thanks", "Thank you for the feedback.");
         } catch (_error) {
           feedbackButtons.forEach((button) => { button.disabled = false; });
-          if (feedbackStatus) feedbackStatus.textContent = "Feedback could not be saved locally. You can retry.";
+          setUiText(feedbackStatus, "feedback.saveFailed", "Feedback could not be saved locally. You can retry.");
         }
       }
 
@@ -183,7 +198,7 @@
         window.JarvisVoice.speak(data.answer);
       }
     } catch (err) {
-      showAnswer("Unable to reach JARVIS server.", []);
+      showAnswer(t("chat.serverUnavailable", "Unable to reach JARVIS server."), []);
       setStatus("", false);
     }
   }

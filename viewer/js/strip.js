@@ -4,6 +4,11 @@
   const modelChip = document.getElementById("model-chip");
   const filmingPill = document.getElementById("filming-pill");
   const sightBtn = document.getElementById("sight-btn");
+  const i18n = window.JarvisI18n;
+
+  function t(key, fallback) {
+    return i18n ? i18n.t(key, fallback) : fallback;
+  }
 
   let screenStream = null;
 
@@ -32,7 +37,7 @@
     if (judge.blocked) {
       const warn = document.createElement("span");
       warn.className = "strip-chip strip-warn";
-      warn.textContent = "JUDGE BLOCKED UNBACKED CLAIM";
+      warn.textContent = t("strip.judgeBlocked", "JUDGE BLOCKED UNBACKED CLAIM");
       stripEl.appendChild(warn);
     }
     stripEl.classList.add("visible");
@@ -68,7 +73,7 @@
       video.srcObject = null;
       const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.82);
 
-      if (window.JarvisChat) window.JarvisChat.setStatus("● analyzing screen…", true);
+      if (window.JarvisChat) window.JarvisChat.setStatus(t("chat.analyzingScreen", "● analyzing screen…"), true);
       const res = await fetch("/see", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -85,7 +90,7 @@
     } catch (err) {
       if (window.JarvisChat) {
         window.JarvisChat.setStatus("", false);
-        window.JarvisChat.showAnswer("Screen share was cancelled or ended, sir.", []);
+        window.JarvisChat.showAnswer(t("chat.screenCanceled", "Screen share was cancelled or ended, sir."), []);
       }
     }
   }

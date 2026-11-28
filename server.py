@@ -74,6 +74,17 @@ from core.languages import (
     response_language_instruction,
     system_prompt_for_language,
 )
+from core.ui_translation import (
+    MAX_UI_TRANSLATION_KEYS,
+    SUPPORTED_UI_LOCALES,
+    UI_BOOTSTRAP_TRANSLATIONS,
+    UI_TRANSLATION_MESSAGES,
+    UI_TRANSLATION_SYSTEM_PROMPT,
+    UI_TRANSLATION_VERSION,
+    UITranslationError,
+    parse_ui_translation_response,
+    validate_ui_translation_request,
+)
 from core.memory import EncryptedMemoryStore, MemoryConsentError, MemoryErrorBase, MemoryUnavailableError, OSKeyringProvider
 from core.router import extract_remember_body
 from core.state import SessionStore
@@ -111,6 +122,7 @@ STATIC_MIME_TYPES = {
 
 SESSIONS = SessionStore(max_messages=12)
 SWAP = BrainSwapState()
+UI_TRANSLATION_LIMIT = BoundedSemaphore(2)
 
 SWAP_ROUTE_RE = re.compile(r"^\s*(?:try\s+on|switch\s+to)\s+(.+?)\s*[.?!]*$", re.IGNORECASE)
 SWAP_RESET_RE = re.compile(r"^\s*go\s+back\s+to\s+your\s+normal\s+brain\s*[.?!]*$", re.IGNORECASE)
@@ -612,6 +624,7 @@ def call_active_brain(
     messages: list[dict[str, str]],
     user_turn: str,
     system_prompt: str = SYSTEM_PROMPT,
+    max_tokens: int | None = None,
 ) -> tuple[str, bool]:
     """Call active model provider; returns (answer, configured)."""
     active = SWAP.get_active(cfg.get("model"))
@@ -627,12 +640,16 @@ def call_active_brain(
         )
 
     if provider == "ollama":
+        if max_tokens is not None:
+            return call_ollama(model, system_prompt, messages, max_tokens=max_tokens), True
         return call_ollama(model, system_prompt, messages), True
 
     if provider == "openrouter":
         or_key = str(cfg.get("openrouter_api_key") or "").strip()
         if not or_key or or_key == "PUT-YOUR-KEY-HERE":
             return "OpenRouter API key is not configured in config.json.", False
+        if max_tokens is not None:
+            return call_openrouter(or_key, model, system_prompt, messages, max_tokens=max_tokens), True
         return call_openrouter(or_key, model, system_prompt, messages), True
 
     api_key = str(cfg.get("api_key") or "").strip()
@@ -641,6 +658,8 @@ def call_active_brain(
             "Anthropic API key is not configured yet. Paste your key into config.json in the project root and try again.",
             False,
         )
+    if max_tokens is not None:
+        return call_anthropic(api_key, model, system_prompt, messages, max_tokens=max_tokens), True
     return call_anthropic(api_key, model, system_prompt, messages), True
 
 
@@ -798,6 +817,18 @@ class JarvisHandler(BaseHTTPRequestHandler):
                     "status": "ok" if healthy else "degraded",
                     "checks": checks,
                     "providers_checked": False,
+                },
+            )
+            return
+        if parsed.path == "/i18n/catalog":
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "version": UI_TRANSLATION_VERSION,
+                    "locales": list(SUPPORTED_UI_LOCALES),
+                    "max_keys_per_request": MAX_UI_TRANSLATION_KEYS,
+                    "messages": UI_TRANSLATION_MESSAGES,
+                    "bootstrap": UI_BOOTSTRAP_TRANSLATIONS,
                 },
             )
             return
@@ -1050,6 +1081,7 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "/workflows/cancel",
             "/feedback",
             "/hear",
+            "/xlate",
         }
         if parsed.path in sensitive_tool_routes and not self.headers.get("Origin"):
             self._send_json(HTTPStatus.FORBIDDEN, {"error": "Origin header required for this operation"})
@@ -1077,12 +1109,102 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "/filming": self._handle_filming,
             "/focus": self._handle_focus,
             "/triage": self._handle_triage,
+            "/xlate": self._handle_ui_translation,
         }
         handler = routes.get(parsed.path)
         if handler is None:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown endpoint"})
             return
         handler()
+
+    def _handle_ui_translation(self) -> None:
+        body = self._read_json_body(max_bytes=4096)
+        if body is None:
+            return
+        if set(body) != {"locale", "keys", "agent_id"}:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "Only locale, UI keys, and selected agent ID are accepted"},
+            )
+            return
+        try:
+            locale, keys, agent_id = validate_ui_translation_request(
+                body.get("locale"), body.get("keys"), body.get("agent_id")
+            )
+        except UITranslationError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+
+        config = self._load_config()
+        if config is None:
+            return
+        if not UI_TRANSLATION_LIMIT.acquire(blocking=False):
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Translation capacity is temporarily full"})
+            return
+
+        try:
+            source_messages = {key: UI_TRANSLATION_MESSAGES[key] for key in keys}
+            user_payload = json.dumps(
+                {"locale": locale, "messages": source_messages},
+                ensure_ascii=False,
+            )
+            messages = [{"role": "user", "content": user_payload}]
+
+            if "agents" in config:
+                try:
+                    agents, _synthesis_agent = parse_agent_config(config)
+                except AgentConfigurationError as exc:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Translation model configuration is invalid"})
+                    return
+                if agent_id not in {agent.id for agent in agents}:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Selected translation model is not configured"})
+                    return
+                raw_translation = call_single_agent(
+                    config,
+                    UI_TRANSLATION_SYSTEM_PROMPT,
+                    messages,
+                    agent_id=agent_id,
+                    max_tokens=2048,
+                )
+            else:
+                if agent_id != "legacy":
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Select the configured legacy model"})
+                    return
+                if str(config.get("backend") or "").strip().lower() == "claude_cli":
+                    self._send_json(
+                        HTTPStatus.FORBIDDEN,
+                        {"error": "UI translation is disabled for claude_cli because its tool permissions are not constrained"},
+                    )
+                    return
+                raw_translation, configured = call_active_brain(
+                    config,
+                    messages,
+                    user_payload,
+                    system_prompt=UI_TRANSLATION_SYSTEM_PROMPT,
+                    max_tokens=2048,
+                )
+                if not configured:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "No configured translation model is available"})
+                    return
+
+            try:
+                translations = parse_ui_translation_response(raw_translation, keys)
+            except UITranslationError as exc:
+                self._send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+                return
+            self._send_json(
+                HTTPStatus.OK,
+                {"locale": locale, "version": UI_TRANSLATION_VERSION, "translations": translations},
+            )
+        except AgentConfigurationError:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Translation model configuration is invalid"})
+        except Exception:
+            self._send_json(
+                HTTPStatus.BAD_GATEWAY,
+                {"error": "Translation provider request failed; no interface translation was applied"},
+            )
+        finally:
+            UI_TRANSLATION_LIMIT.release()
 
     def _handle_google_drafts(self) -> None:
         body = self._read_json_body()

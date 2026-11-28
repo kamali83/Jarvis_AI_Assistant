@@ -15,6 +15,11 @@
 - Safe preflight now uses temporary synthetic graph and notes fixtures for HTTP readiness checks. When private notes are absent from a source-only checkout, graph freshness is explicitly skipped rather than reading ignored local graph data.
 - Hosted release signing/attestation remains unverified: the manual candidate workflow has not been dispatched, and no release has been published. Product gaps and unverified live integrations remain as described below.
 
+### UI localization status
+
+- The viewer now supports opt-in, model-assisted translation of its fixed catalogued interface strings across the 16 configured locale presets. The user selects the language and configured model, accepts a disclosure, and starts translation explicitly. Only allowlisted catalog text is sent; chat content, notes, answers, memories, and speech transcripts are excluded. Validated translations are cached in browser storage. This does not translate user content or guarantee translation quality, and it does not replace human review of critical wording.
+- Speech-language selection remains separate from interface translation. Physical microphone/camera validation, live integrations, release signing, licensing disposition, and production authentication remain outstanding.
+
 ## Implementation assessment snapshot — 2026-11-27
 
 This dated snapshot is retained as a baseline; the hosted source and CI status above supersedes its repository and pipeline statements.

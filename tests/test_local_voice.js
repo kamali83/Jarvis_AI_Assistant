@@ -15,7 +15,7 @@ function loadLocalVoice(status) {
     requests.push(url);
     return { ok: true, json: async () => status };
   };
-  const window = {};
+  const window = { addEventListener() {} };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/local-voice.js"), "utf8");
   vm.runInNewContext(source, {
     window,

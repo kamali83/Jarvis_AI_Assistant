@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>J.A.R.V.I.S. — Knowledge Galaxy</title>
+  <title data-i18n="brand.pageTitle">J.A.R.V.I.S. — Knowledge Galaxy</title>
   <style>
     :root {
       --bg: #020409;
@@ -305,6 +305,23 @@
       background: var(--panel);
       color: var(--text);
     }
+    .ui-translation-tools {
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: auto;
+    }
+    .ui-translation-tools summary { cursor: pointer; color: var(--text); }
+    .ui-translation-panel { display: grid; gap: 7px; margin-top: 8px; max-height: 36vh; overflow-y: auto; }
+    .ui-translation-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .ui-translation-row select { max-width: min(260px, 72vw); padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+    .ui-translation-consent { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; }
+    .ui-translation-status { min-height: 1.3em; color: var(--muted); }
     .local-whisper-option {
       display: flex;
       align-items: center;
@@ -712,165 +729,184 @@
 
   <header class="hud-header">
     <div class="reactor-dot" id="reactor-dot"></div>
-    <span class="hud-title">J.A.R.V.I.S. // Knowledge Galaxy</span>
+    <span class="hud-title">J.A.R.V.I.S. // <span data-i18n="brand.galaxy">Knowledge Galaxy</span></span>
     <span class="hud-stats" id="hud-stats">Loading…</span>
     <span class="model-chip" id="model-chip">Opus</span>
-    <span class="filming-pill" id="filming-pill">● FILMING</span>
+    <span class="filming-pill" id="filming-pill">● <span data-i18n="status.filming">FILMING</span></span>
   </header>
 
-  <aside class="side-panel" id="side-panel" aria-label="Note details">
+  <aside class="side-panel" id="side-panel" aria-label="Note details" data-i18n-aria-label="panel.aria">
     <div class="panel-top">
       <div>
         <span class="panel-group" id="panel-group">group</span>
         <h2 class="panel-title" id="panel-title">Select a node</h2>
       </div>
-      <button class="panel-close" id="panel-close" title="Close panel">&times;</button>
+      <button class="panel-close" id="panel-close" title="Close panel" data-i18n-title="panel.close">&times;</button>
     </div>
     <p class="panel-excerpt" id="panel-excerpt"></p>
-    <div class="panel-neighbors-label">Connected Notes</div>
+    <div class="panel-neighbors-label" data-i18n="panel.connectedNotes">Connected Notes</div>
     <div class="panel-neighbors" id="panel-neighbors"></div>
   </aside>
 
   <div class="legend" id="legend"></div>
 
   <div class="ask-dock">
-    <section class="workflow-tools" aria-label="Workflow planner">
+    <section class="workflow-tools" aria-label="Workflow planner" data-i18n-aria-label="workflow.aria">
       <div class="gmail-toolbar">
-        <button class="focus-action" id="workflow-toggle" type="button" aria-expanded="false">Plan workflow</button>
+        <button class="focus-action" id="workflow-toggle" type="button" aria-expanded="false" data-i18n="workflow.toggle">Plan workflow</button>
         <span class="workflow-status" id="workflow-status" role="status" aria-live="polite">No workflow planned</span>
       </div>
       <div class="workflow-panel" id="workflow-panel" hidden>
         <div class="google-read-controls">
-          <button class="focus-action" id="google-read-connect" type="button" disabled>Connect read-only Google</button>
+          <button class="focus-action" id="google-read-connect" type="button" disabled data-i18n="workflow.connectGoogle">Connect read-only Google</button>
           <span id="google-read-status" role="status" aria-live="polite">Checking read-only access…</span>
         </div>
         <p class="workflow-hint" id="telegram-status" role="status" aria-live="polite">Checking Telegram configuration…</p>
-        <p class="workflow-hint">Google's Gmail read-only scope can access full messages, but Jarvis requests only headers and a short snippet; Calendar is read-only. No account data is fetched until you review and explicitly start a plan.</p>
-        <textarea class="workflow-input" id="workflow-task" maxlength="2000" placeholder="Describe a task using enabled Jarvis tools…" aria-label="Workflow task"></textarea>
+        <p class="workflow-hint" data-i18n="workflow.privacy">Google's Gmail read-only scope can access full messages, but Jarvis requests only headers and a short snippet; Calendar is read-only. No account data is fetched until you review and explicitly start a plan.</p>
+        <textarea class="workflow-input" id="workflow-task" maxlength="2000" placeholder="Describe a task using enabled JARVIS tools…" aria-label="Workflow task" data-i18n-placeholder="workflow.taskPlaceholder" data-i18n-aria-label="workflow.taskAria"></textarea>
         <div class="gmail-actions">
-          <button class="focus-action" id="workflow-plan" type="button">Create plan</button>
-          <button class="focus-action" id="workflow-start" type="button" disabled>Start read-only steps</button>
-          <button class="focus-action" id="workflow-approve" type="button" hidden>Approve this write step</button>
-          <button class="focus-action" id="workflow-cancel" type="button" disabled>Cancel plan</button>
+          <button class="focus-action" id="workflow-plan" type="button" data-i18n="workflow.create">Create plan</button>
+          <button class="focus-action" id="workflow-start" type="button" disabled data-i18n="workflow.start">Start read-only steps</button>
+          <button class="focus-action" id="workflow-approve" type="button" hidden data-i18n="workflow.approve">Approve this write step</button>
+          <button class="focus-action" id="workflow-cancel" type="button" disabled data-i18n="workflow.cancel">Cancel plan</button>
         </div>
         <div id="workflow-results" aria-live="polite"></div>
       </div>
     </section>
-    <section class="memory-tools" aria-label="Persistent memory controls">
+    <section class="memory-tools" aria-label="Persistent memory controls" data-i18n-aria-label="memory.aria">
       <div class="memory-toolbar">
-        <button class="focus-action" id="memory-toggle" type="button" aria-expanded="false">Memory</button>
+        <button class="focus-action" id="memory-toggle" type="button" aria-expanded="false" data-i18n="memory.toggle">Memory</button>
         <span class="memory-status" id="memory-status" role="status" aria-live="polite">Checking secure memory…</span>
       </div>
       <div class="memory-panel" id="memory-panel" hidden>
         <div class="memory-settings">
-          <label><input id="memory-enabled" type="checkbox" /> Enable persistent memory</label>
-          <label><input id="memory-cloud-context" type="checkbox" /> Allow memories with cloud models</label>
-          <label for="memory-retention">Retention days
+          <label><input id="memory-enabled" type="checkbox" /> <span data-i18n="memory.enabled">Enable persistent memory</span></label>
+          <label><input id="memory-cloud-context" type="checkbox" /> <span data-i18n="memory.allowCloud">Allow memories with cloud models</span></label>
+          <label for="memory-retention"><span data-i18n="memory.retention">Retention days</span>
             <input class="memory-field" id="memory-retention" type="number" min="1" max="3650" value="90" />
           </label>
-          <label><input id="memory-consent" type="checkbox" /> I consent to storing approved memories</label>
-          <label><input id="memory-cloud-consent" type="checkbox" /> I consent to sending retrieved memories to cloud models</label>
-          <button class="focus-action" id="memory-save-settings" type="button">Save settings</button>
+          <label><input id="memory-consent" type="checkbox" /> <span data-i18n="memory.consent">I consent to storing approved memories</span></label>
+          <label><input id="memory-cloud-consent" type="checkbox" /> <span data-i18n="memory.cloudConsent">I consent to sending retrieved memories to cloud models</span></label>
+          <button class="focus-action" id="memory-save-settings" type="button" data-i18n="memory.saveSettings">Save settings</button>
         </div>
         <div class="memory-entry">
-          <select class="memory-field" id="memory-type" aria-label="Memory type">
-            <option value="semantic">Fact</option>
-            <option value="preference">Preference</option>
-            <option value="episode">Past event</option>
-            <option value="project">Project context</option>
-            <option value="lesson">Lesson or correction</option>
+          <select class="memory-field" id="memory-type" aria-label="Memory type" data-i18n-aria-label="memory.type">
+            <option value="semantic" data-i18n="memory.fact">Fact</option>
+            <option value="preference" data-i18n="memory.preference">Preference</option>
+            <option value="episode" data-i18n="memory.episode">Past event</option>
+            <option value="project" data-i18n="memory.project">Project context</option>
+            <option value="lesson" data-i18n="memory.lesson">Lesson or correction</option>
           </select>
-          <label><input id="memory-sensitive-consent" type="checkbox" /> This item may contain sensitive information</label>
-          <textarea class="memory-field memory-text" id="memory-text" maxlength="4000" placeholder="Save a fact, preference, correction, or project context explicitly…"></textarea>
-          <button class="focus-action" id="memory-save" type="button">Save this memory</button>
-          <button class="focus-action" id="memory-clear-all" type="button">Delete all memories</button>
+          <label><input id="memory-sensitive-consent" type="checkbox" /> <span data-i18n="memory.sensitive">This item may contain sensitive information</span></label>
+          <textarea class="memory-field memory-text" id="memory-text" maxlength="4000" placeholder="Save a fact, preference, correction, or project context explicitly…" data-i18n-placeholder="memory.textPlaceholder"></textarea>
+          <button class="focus-action" id="memory-save" type="button" data-i18n="memory.save">Save this memory</button>
+          <button class="focus-action" id="memory-clear-all" type="button" data-i18n="memory.deleteAll">Delete all memories</button>
         </div>
         <div class="memory-list" id="memory-list"></div>
       </div>
     </section>
-    <section class="gmail-tools" aria-label="Gmail draft tools">
+    <section class="gmail-tools" aria-label="Gmail draft tools" data-i18n-aria-label="gmail.aria">
       <div class="gmail-toolbar">
-        <button class="focus-action" id="gmail-toggle" type="button" aria-expanded="false">Gmail draft</button>
-        <button class="focus-action" id="gmail-connect" type="button">Connect Gmail</button>
+        <button class="focus-action" id="gmail-toggle" type="button" aria-expanded="false" data-i18n="gmail.toggle">Gmail draft</button>
+        <button class="focus-action" id="gmail-connect" type="button" data-i18n="gmail.connect">Connect Gmail</button>
         <span class="gmail-status" id="gmail-status" role="status" aria-live="polite">Checking Gmail connection…</span>
       </div>
       <form class="gmail-panel" id="gmail-panel" hidden>
-        <input class="gmail-field" id="gmail-to" type="email" maxlength="254" placeholder="Recipient email" aria-label="Recipient email" required />
-        <input class="gmail-field" id="gmail-subject" type="text" maxlength="255" placeholder="Subject" aria-label="Email subject" required />
-        <textarea class="gmail-field gmail-field-full gmail-body" id="gmail-body" maxlength="20000" placeholder="Plain-text message" aria-label="Plain-text message" required></textarea>
+        <input class="gmail-field" id="gmail-to" type="email" maxlength="254" placeholder="Recipient email" aria-label="Recipient email" data-i18n-placeholder="gmail.recipient" data-i18n-aria-label="gmail.recipient" required />
+        <input class="gmail-field" id="gmail-subject" type="text" maxlength="255" placeholder="Subject" aria-label="Email subject" data-i18n-placeholder="gmail.subject" data-i18n-aria-label="gmail.subject" required />
+        <textarea class="gmail-field gmail-field-full gmail-body" id="gmail-body" maxlength="20000" placeholder="Plain-text message" aria-label="Plain-text message" data-i18n-placeholder="gmail.message" data-i18n-aria-label="gmail.message" required></textarea>
         <div class="gmail-actions gmail-field-full">
-          <button class="focus-action" id="gmail-preview-button" type="button">Preview draft</button>
-          <button class="focus-action" id="gmail-confirm-button" type="button" disabled>Confirm create draft</button>
+          <button class="focus-action" id="gmail-preview-button" type="button" data-i18n="gmail.preview">Preview draft</button>
+          <button class="focus-action" id="gmail-confirm-button" type="button" disabled data-i18n="gmail.confirm">Confirm create draft</button>
         </form>
         <pre class="gmail-preview" id="gmail-preview" hidden></pre>
       </div>
     </section>
     <section class="phone-tools" aria-labelledby="phone-title">
       <div class="gmail-toolbar">
-        <strong id="phone-title">Retell call status</strong>
+        <strong id="phone-title" data-i18n="phone.title">Retell call status</strong>
         <span class="phone-status" id="phone-config-status" role="status" aria-live="polite">Checking local configuration…</span>
       </div>
       <div class="phone-actions">
-        <input class="phone-call-id" id="phone-call-id" type="text" maxlength="128" autocomplete="off" placeholder="Call ID" aria-label="Retell call ID" />
-        <button class="focus-action" id="phone-check-status" type="button">Check status</button>
+        <input class="phone-call-id" id="phone-call-id" type="text" maxlength="128" autocomplete="off" placeholder="Call ID" aria-label="Retell call ID" data-i18n-placeholder="phone.callId" data-i18n-aria-label="phone.callIdAria" />
+        <button class="focus-action" id="phone-check-status" type="button" data-i18n="phone.checkStatus">Check status</button>
       </div>
       <span class="phone-status" id="phone-result" role="status" aria-live="polite"></span>
     </section>
-    <div class="focus-controls" aria-label="Focus timer controls">
-      <label for="focus-duration">Minutes
+    <div class="focus-controls" aria-label="Focus timer controls" data-i18n-aria-label="focus.aria">
+      <label for="focus-duration"><span data-i18n="focus.minutes">Minutes</span>
         <input id="focus-duration" type="number" min="1" max="180" value="25" />
       </label>
-      <label for="focus-topic">Task
-        <input id="focus-topic" type="text" maxlength="120" placeholder="optional" />
+      <label for="focus-topic"><span data-i18n="focus.task">Task</span>
+        <input id="focus-topic" type="text" maxlength="120" placeholder="optional" data-i18n-placeholder="focus.optional" />
       </label>
-      <button class="focus-action" id="focus-start" type="button">Start</button>
-      <button class="focus-action" id="focus-pause" type="button">Pause</button>
-      <button class="focus-action" id="focus-resume" type="button">Resume</button>
-      <button class="focus-action" id="focus-end" type="button">End</button>
-      <button class="focus-action" id="focus-view-open" type="button" aria-haspopup="dialog" aria-controls="focus-view" aria-expanded="false" disabled>Focus view</button>
+      <button class="focus-action" id="focus-start" type="button" data-i18n="focus.start">Start</button>
+      <button class="focus-action" id="focus-pause" type="button" data-i18n="focus.pause">Pause</button>
+      <button class="focus-action" id="focus-resume" type="button" data-i18n="focus.resume">Resume</button>
+      <button class="focus-action" id="focus-end" type="button" data-i18n="focus.end">End</button>
+      <button class="focus-action" id="focus-view-open" type="button" aria-haspopup="dialog" aria-controls="focus-view" aria-expanded="false" disabled data-i18n="focus.view">Focus view</button>
       <span class="focus-status" id="focus-status" role="status" aria-live="polite">Focus idle</span>
     </div>
     <dialog class="focus-view" id="focus-view" aria-labelledby="focus-view-title">
       <div class="focus-view-header">
-        <h2 class="focus-view-title" id="focus-view-title">Focus session</h2>
-        <button class="focus-action" id="focus-view-close" type="button">Exit focus view</button>
+        <h2 class="focus-view-title" id="focus-view-title" data-i18n="focus.session">Focus session</h2>
+        <button class="focus-action" id="focus-view-close" type="button" data-i18n="focus.exit">Exit focus view</button>
       </div>
       <p class="focus-view-clock" id="focus-view-clock" role="timer" aria-live="off">25:00</p>
       <p class="focus-view-topic" id="focus-view-topic"></p>
       <p class="focus-view-status" id="focus-view-status" role="status" aria-live="polite"></p>
       <div class="focus-view-actions">
-        <button class="focus-action" id="focus-view-pause" type="button">Pause</button>
-        <button class="focus-action" id="focus-view-resume" type="button">Resume</button>
-        <button class="focus-action" id="focus-view-end" type="button">End session</button>
+        <button class="focus-action" id="focus-view-pause" type="button" data-i18n="focus.pause">Pause</button>
+        <button class="focus-action" id="focus-view-resume" type="button" data-i18n="focus.resume">Resume</button>
+        <button class="focus-action" id="focus-view-end" type="button" data-i18n="focus.endSession">End session</button>
       </div>
     </dialog>
     <div class="answer-card" id="answer-card" aria-live="polite">
       <p class="answer-text" id="answer-text"></p>
       <div class="answer-meta" id="answer-meta"></div>
       <div class="answer-feedback" id="answer-feedback" hidden>
-        <span>Was this answer helpful?</span>
-        <button class="focus-action" id="feedback-helpful" type="button">Yes</button>
-        <button class="focus-action" id="feedback-not-helpful" type="button">No</button>
+        <span data-i18n="feedback.question">Was this answer helpful?</span>
+        <button class="focus-action" id="feedback-helpful" type="button" data-i18n="feedback.yes">Yes</button>
+        <button class="focus-action" id="feedback-not-helpful" type="button" data-i18n="feedback.no">No</button>
         <span id="feedback-status" role="status" aria-live="polite"></span>
       </div>
     </div>
-    <div class="agent-responses" id="agent-responses" aria-label="Individual model responses"></div>
+    <div class="agent-responses" id="agent-responses" aria-label="Individual model responses" data-i18n-aria-label="agents.responsesAria"></div>
     <div class="reflex-strip" id="reflex-strip"></div>
     <div class="status-line" id="status-line"></div>
     <label class="agent-options" id="agent-options">
-      <input type="checkbox" id="synthesize-toggle" /> Synthesize the agent responses
+      <input type="checkbox" id="synthesize-toggle" /> <span data-i18n="agents.synthesize">Synthesize the agent responses</span>
     </label>
+    <details class="ui-translation-tools" id="ui-translation-tools">
+      <summary data-i18n="ui.summary">Interface language</summary>
+      <div class="ui-translation-panel">
+        <label class="ui-translation-row" for="ui-language">
+          <span data-i18n="ui.language">Interface language</span>
+          <select id="ui-language" aria-label="Interface language" data-i18n-aria-label="ui.language"></select>
+        </label>
+        <label class="ui-translation-row" for="ui-translation-agent">
+          <span data-i18n="ui.agent">Translation model</span>
+          <select id="ui-translation-agent" aria-label="Translation model" data-i18n-aria-label="ui.agent"></select>
+        </label>
+        <label class="ui-translation-consent">
+          <input id="ui-translation-consent" type="checkbox" />
+          <span data-i18n="ui.consent">I agree to send only fixed JARVIS interface text to the selected model. Notes, questions, answers, and memories will not be sent.</span>
+        </label>
+        <button class="focus-action" id="ui-translate-button" type="button" disabled data-i18n="ui.translate">Translate interface</button>
+        <span class="ui-translation-status" id="ui-translation-status" role="status" aria-live="polite">Choose a language and model, agree to the disclosure, then translate. English remains active until translation succeeds.</span>
+      </div>
+    </details>
     <label class="voice-language-option" for="voice-language">
-      <span>Speech language</span>
-      <select id="voice-language" aria-label="Speech language"></select>
+      <span data-i18n="voice.language">Speech language</span>
+      <select id="voice-language" aria-label="Speech language" data-i18n-aria-label="voice.languageAria"></select>
       <span id="voice-language-status" role="status" aria-live="polite"></span>
     </label>
     <label class="local-tts-option">
-      <input type="checkbox" id="local-tts-toggle" /> Use local device speech only
+      <input type="checkbox" id="local-tts-toggle" /> <span data-i18n="voice.localTts">Use local device speech only</span>
       <span id="local-tts-status" role="status" aria-live="polite"></span>
     </label>
     <label class="local-whisper-option">
-      <input type="checkbox" id="local-whisper-toggle" disabled /> Use local Whisper for microphone input
+      <input type="checkbox" id="local-whisper-toggle" disabled /> <span data-i18n="voice.localWhisper">Use local Whisper for microphone input</span>
       <span id="local-voice-status" role="status" aria-live="polite">Checking local Whisper worker…</span>
     </label>
     <form class="ask-form" id="ask-form">
@@ -879,38 +915,39 @@
         id="ask-input"
         type="text"
         placeholder="Ask JARVIS anything from your notes…"
+        data-i18n-placeholder="ask.placeholder"
         autocomplete="off"
       />
-      <button class="mic-btn" id="sight-btn" type="button" title="Share screen frame (/see)">👁</button>
-      <button class="mic-btn" id="holo-btn" type="button" title="Open local HOLO hand-tracking controls; camera remains off until started">🖐</button>
-      <button class="mic-btn" id="teardown-open" type="button" title="Inspect this JARVIS page locally; read-only">🔎</button>
-      <button class="mic-btn" id="mic-btn" type="button" title="Speak to JARVIS" aria-pressed="false">🎙</button>
-      <button class="ask-btn" type="submit">Ask</button>
+      <button class="mic-btn" id="sight-btn" type="button" title="Share screen frame (/see)" data-i18n-title="ask.shareScreenTitle">👁</button>
+      <button class="mic-btn" id="holo-btn" type="button" title="Open local HOLO hand-tracking controls; camera remains off until started" data-i18n-title="ask.holoTitle">🖐</button>
+      <button class="mic-btn" id="teardown-open" type="button" title="Inspect this JARVIS page locally; read-only" data-i18n-title="ask.inspectTitle">🔎</button>
+      <button class="mic-btn" id="mic-btn" type="button" title="Speak to JARVIS" data-i18n-title="ask.speakTitle" aria-pressed="false">🎙</button>
+      <button class="ask-btn" type="submit" data-i18n="ask.submit">Ask</button>
     </form>
     <dialog class="holo-dialog" id="holo-dialog" aria-labelledby="holo-title">
       <div class="holo-header">
-        <h2 class="holo-title" id="holo-title">HOLO local hand tracking</h2>
-        <button class="focus-action" id="holo-close" type="button">Close</button>
+        <h2 class="holo-title" id="holo-title" data-i18n="holo.title">HOLO local hand tracking</h2>
+        <button class="focus-action" id="holo-close" type="button" data-i18n="holo.close">Close</button>
       </div>
-      <p>Camera is off until you start. Frames stay in this browser and are not uploaded. Pinch once to pause or resume the decorative orbit; show a peace sign to reset the camera. These gestures do not open notes or trigger external actions.</p>
+      <p data-i18n="holo.privacy">Camera is off until you start. Frames stay in this browser and are not uploaded. Pinch once to pause or resume the decorative orbit; show a peace sign to reset the camera. These gestures do not open notes or trigger external actions.</p>
       <div class="holo-stage">
-        <video id="holo-video" autoplay muted playsinline aria-label="Local camera preview"></video>
+        <video id="holo-video" autoplay muted playsinline aria-label="Local camera preview" data-i18n-aria-label="holo.previewAria"></video>
         <canvas id="holo-canvas" aria-hidden="true"></canvas>
       </div>
       <p class="holo-status" id="holo-status" role="status" aria-live="polite">Run the local HOLO asset setup before starting.</p>
       <div class="holo-actions">
-        <button class="focus-action" id="holo-start" type="button">Start local tracking</button>
-        <button class="focus-action" id="holo-stop" type="button" disabled>Stop tracking</button>
+        <button class="focus-action" id="holo-start" type="button" data-i18n="holo.start">Start local tracking</button>
+        <button class="focus-action" id="holo-stop" type="button" disabled data-i18n="holo.stop">Stop tracking</button>
       </div>
     </dialog>
     <dialog class="teardown-dialog" id="teardown-dialog" aria-labelledby="teardown-title">
       <div class="teardown-header">
-        <h2 class="teardown-title" id="teardown-title">Local JARVIS page inspection</h2>
-        <button class="focus-action" id="teardown-close" type="button">Close</button>
+        <h2 class="teardown-title" id="teardown-title" data-i18n="teardown.title">Local JARVIS page inspection</h2>
+        <button class="focus-action" id="teardown-close" type="button" data-i18n="teardown.close">Close</button>
       </div>
-      <p>This read-only report includes page structure and resource hostnames only. It omits page text, form values, screenshots, and user content; it is not uploaded or saved.</p>
+      <p data-i18n="teardown.privacy">This read-only report includes page structure and resource hostnames only. It omits page text, form values, screenshots, and user content; it is not uploaded or saved.</p>
       <div class="teardown-actions">
-        <button class="focus-action" id="teardown-refresh" type="button">Refresh report</button>
+        <button class="focus-action" id="teardown-refresh" type="button" data-i18n="teardown.refresh">Refresh report</button>
       </div>
       <pre class="teardown-report" id="teardown-report" role="status" aria-live="polite">Click Refresh report to inspect this page.</pre>
     </dialog>
@@ -918,6 +955,7 @@
 
   <script src="https://unpkg.com/3d-force-graph@1.73.3/dist/3d-force-graph.min.js" integrity="sha384-SIcVySj+Cd1g+cwoLNCdr/osXU15HLXCxfaSzFNkZICYeKS7I2YxhyggCijT8JHA" crossorigin="anonymous"></script>
   <script src="graph-data.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/panel.js"></script>
   <script src="js/galaxy.js"></script>
   <script src="js/local-voice.js"></script>
