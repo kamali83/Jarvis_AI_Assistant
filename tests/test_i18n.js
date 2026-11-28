@@ -105,6 +105,9 @@ test("model translation requires consent, applies safely, and reuses local cache
   const storage = createStorage();
   const calls = [];
   const state = loadI18n(storage, calls, catalog);
+  assert.equal(state.window.JarvisI18n.t("hello", "Hello"), "Hello");
+  state.window.JarvisI18n.setText(state.elements[1], "hello", "Hello");
+  assert.equal(state.elements[1].textContent, "Hello");
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   assert.equal(state.controls["ui-language"].value, "es-ES");

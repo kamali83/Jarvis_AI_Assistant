@@ -400,14 +400,4 @@
       if (statusElement) statusElement.textContent = error.message || "Interface localization is unavailable.";
     });
 
-  function t(key, fallback = "", values = {}) {
-    const source = catalog?.messages?.[key] || fallback || key;
-    const bootstrap = catalog?.bootstrap?.[locale]?.[key];
-    const cached = cache.entries[cacheKey(locale, agentId, key)]?.value;
-    const useCache = locale === "en-GB" || translationComplete();
-    const text = useCache ? (cached || bootstrap || source) : (bootstrap || source);
-    return text.replace(PLACEHOLDER_RE, (placeholder, name) =>
-      Object.prototype.hasOwnProperty.call(values || {}, name) ? String(values[name]) : placeholder
-    );
-  }
 })();

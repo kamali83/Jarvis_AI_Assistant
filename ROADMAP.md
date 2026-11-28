@@ -19,7 +19,12 @@
 ### UI localization status
 
 - The viewer now supports opt-in, model-assisted translation of its fixed catalogued interface strings across the 16 configured locale presets. The user selects the language and configured model, accepts a disclosure, and starts translation explicitly. Only allowlisted catalog text is sent; chat content, notes, answers, memories, and speech transcripts are excluded. Validated translations are cached in browser storage. This does not translate user content or guarantee translation quality, and it does not replace human review of critical wording.
-- Speech-language selection remains separate from interface translation. Physical microphone/camera validation, live integrations, release signing, licensing disposition, and production authentication remain outstanding.
+- Speech-language selection remains separate from interface translation. Live integrations, speaker output and other-device validation, release signing, and licensing disposition remain outstanding. The selected local-only target intentionally has no application login; remote or multi-user access is out of scope.
+
+### Physical-device validation — 2026-11-28
+
+- With user confirmation that the current devices are physical, the local camera test detected one hand. A five-second microphone capture produced a non-empty English transcript through the loopback Whisper worker; `/chat` was intercepted with a local test response, so no configured model/provider received it. Transcript content was not inspected, and the camera/worker/server were stopped after testing. This verifies the current device path, not other browsers or hardware; speaker output remains unverified.
+- Live Google, Gmail-draft, Telegram, and Retell checks were not authorized in the provider-selection step and were not run.
 
 ## Implementation assessment snapshot — 2026-11-27
 
