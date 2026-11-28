@@ -7,6 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release-candidate.yml"
 
 
 class CiPolicyTests(unittest.TestCase):
@@ -54,6 +55,17 @@ class CiPolicyTests(unittest.TestCase):
         self.assertIn("if: matrix.python-version == '3.12'", workflow)
         self.assertIn("--require-hashes -r requirements-voice.txt", workflow)
         self.assertIn("without model weights", workflow)
+
+    def test_private_user_attestation_fails_before_candidate_checkout_or_upload(self) -> None:
+        workflow = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+        guard = workflow.index("Refuse unsupported private-repository attestations")
+        checkout = workflow.index("Check out source")
+        upload = workflow.index("Upload candidate for explicit attestation")
+        self.assertIn("github.event.repository.private", workflow[guard:checkout])
+        self.assertIn("github.event.repository.owner.type == 'User'", workflow[guard:checkout])
+        self.assertIn("no candidate was uploaded", workflow[guard:checkout])
+        self.assertLess(guard, checkout)
+        self.assertLess(guard, upload)
 
 
 if __name__ == "__main__":
