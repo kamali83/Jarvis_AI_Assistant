@@ -45,10 +45,16 @@ def call_openai_compatible(
     timeout: float = 30.0,
 ) -> str:
     """Call an OpenAI-compatible ``/chat/completions`` endpoint."""
-    endpoint = validate_base_url(base_url) + "/chat/completions"
+    validated_base_url = validate_base_url(base_url)
+    endpoint = validated_base_url + "/chat/completions"
+    token_limit_field = (
+        "max_completion_tokens"
+        if urlsplit(validated_base_url).hostname == "api.openai.com"
+        else "max_tokens"
+    )
     payload = {
         "model": model,
-        "max_tokens": max_tokens,
+        token_limit_field: max_tokens,
         "messages": [{"role": "system", "content": system_prompt}, *messages],
     }
     headers = {"Content-Type": "application/json"}

@@ -5,8 +5,19 @@
   const closeButton = document.getElementById("teardown-close");
   const refreshButton = document.getElementById("teardown-refresh");
   const reportElement = document.getElementById("teardown-report");
+  const i18n = window.JarvisI18n;
   const MAX_RESOURCE_ENTRIES = 2048;
   let runtimeErrorCount = 0;
+
+  function setUiText(element, key, fallback) {
+    if (i18n) i18n.setText(element, key, fallback);
+    else if (element) element.textContent = fallback;
+  }
+
+  function setPlainText(element, text) {
+    if (i18n) i18n.setPlainText(element, text);
+    else if (element) element.textContent = text;
+  }
 
   window.addEventListener("error", () => { runtimeErrorCount += 1; });
   window.addEventListener("unhandledrejection", () => { runtimeErrorCount += 1; });
@@ -83,13 +94,13 @@
       captured_user_content: false,
       screenshot_captured: false,
     };
-    reportElement.textContent = JSON.stringify(report, null, 2);
+    setPlainText(reportElement, JSON.stringify(report, null, 2));
   }
 
   if (openButton && dialog) {
     openButton.addEventListener("click", () => {
       if (typeof dialog.showModal !== "function") {
-        if (reportElement) reportElement.textContent = "Read-only inspection requires native dialog support.";
+        setUiText(reportElement, "teardown.dialogUnsupported", "Read-only inspection requires native dialog support.");
         return;
       }
       if (!dialog.open) dialog.showModal();
@@ -98,6 +109,7 @@
   }
   if (closeButton && dialog) closeButton.addEventListener("click", () => dialog.close());
   if (refreshButton) refreshButton.addEventListener("click", refresh);
+  setUiText(reportElement, "teardown.initial", "Click Refresh report to inspect this page.");
 
   window.JarvisTeardown = { refresh };
 })();

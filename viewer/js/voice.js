@@ -13,6 +13,10 @@
   let audioUnlocked = false;
   let pendingLine = null;
   let preferredVoice = null;
+  let localSpeechFallbackAvailable = false;
+  let localSystemSpeechActive = false;
+  let localSpeechStopPromise = null;
+  let localSpeechGeneration = 0;
   let recognition = null;
   let isListening = false;
   let finishTimer = null;
@@ -32,7 +36,17 @@
   const localWhisperToggle = document.getElementById("local-whisper-toggle");
   const languageSelect = document.getElementById("voice-language");
   const languageStatus = document.getElementById("voice-language-status");
+  const i18n = window.JarvisI18n;
   let speechLanguage = null;
+
+  function t(key, fallback, values = {}) {
+    return i18n ? i18n.t(key, fallback, values) : fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
+  function setUiText(element, key, fallback, values = {}) {
+    if (i18n) i18n.setText(element, key, fallback, values);
+    else if (element) element.textContent = t(key, fallback, values);
+  }
 
   function normalizeLanguageTag(value) {
     if (typeof value !== "string") return "";
@@ -145,31 +159,60 @@
   function updateLocalTtsStatus() {
     if (!localTtsStatus) return;
     if (!localTtsOnly()) {
-      localTtsStatus.textContent = "";
+      if (i18n) i18n.setPlainText(localTtsStatus, "");
+      else localTtsStatus.textContent = "";
       return;
     }
     preferredVoice = pickVoice(true);
-    localTtsStatus.textContent = preferredVoice
-      ? "Local device voice selected."
-      : `No local speech voice for ${selectedLanguage()}; remote voices will not be used.`;
+    if (preferredVoice || localSpeechFallbackAvailable) {
+      setUiText(localTtsStatus, "voice.localSelected", "Local device voice selected.");
+    } else {
+      setUiText(
+        localTtsStatus,
+        "voice.noLocalVoice",
+        "No local speech voice for {{locale}}; remote voices will not be used.",
+        { locale: selectedLanguage() },
+      );
+    }
   }
 
   function updateLanguageStatus() {
     if (!languageStatus) return;
     const messages = [];
-    if ("speechSynthesis" in window && !pickVoice(localTtsOnly())) {
+    if ("speechSynthesis" in window && !pickVoice(localTtsOnly()) && !(localTtsOnly() && localSpeechFallbackAvailable)) {
       messages.push(localTtsOnly()
-        ? `No local speech voice for ${selectedLanguage()}; remote voices will not be used.`
-        : `No installed speech voice for ${selectedLanguage()}; browser default may be used.`);
+        ? t("voice.noLocalVoice", "No local speech voice for {{locale}}; remote voices will not be used.", { locale: selectedLanguage() })
+        : t("voice.noInstalledVoice", "No installed speech voice for {{locale}}; browser default may be used.", { locale: selectedLanguage() }));
     }
+
     if (localWhisperToggle && localWhisperToggle.checked) {
       messages.push(localWhisperSupportsSelectedLanguage()
-        ? "Selected language is supported by the verified local model."
-        : "Selected language is not supported by the configured local Whisper model.");
+        ? t("voice.whisperSupported", "Selected language is supported by the verified local model.")
+        : t("voice.whisperUnsupported", "Selected language is not supported by the configured local Whisper model."));
     } else {
-      messages.push("Browser speech recognition may use a remote service.");
+      messages.push(t("voice.browserRemote", "Browser speech recognition may use a remote service."));
     }
-    languageStatus.textContent = messages.join(" ");
+    const message = messages.join(" ");
+    if (i18n) i18n.setPlainText(languageStatus, message);
+    else languageStatus.textContent = message;
+  }
+
+  async function refreshLocalSpeechFallback() {
+    localSpeechFallbackAvailable = false;
+    try {
+      const response = await fetch("/voice/speech/status", { cache: "no-store" });
+      const data = await response.json();
+      localSpeechFallbackAvailable = response.ok && data.available === true;
+    } catch (_error) {
+      localSpeechFallbackAvailable = false;
+    }
+    updateLocalTtsStatus();
+    updateLanguageStatus();
+    if (audioUnlocked && pendingLine && localSpeechFallbackAvailable) {
+      const line = pendingLine;
+      pendingLine = null;
+      speak(line);
+    }
   }
 
   if ("speechSynthesis" in window) {
@@ -179,6 +222,7 @@
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
       updateLanguageStatus();
+      if (localTtsOnly() && !preferredVoice) void refreshLocalSpeechFallback();
     };
   }
 
@@ -190,16 +234,19 @@
       stopSpeaking();
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
+      if (localTtsOnly() && !preferredVoice) void refreshLocalSpeechFallback();
       updateLanguageStatus();
       updateLanguageStatus();
     });
   }
 
   if (localTtsToggle) {
-    localTtsToggle.addEventListener("change", () => {
+    localTtsToggle.addEventListener("change", async () => {
       stopSpeaking();
+      localSpeechFallbackAvailable = false;
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
+      if (localTtsOnly() && !preferredVoice) await refreshLocalSpeechFallback();
     });
     updateLocalTtsStatus();
   }
@@ -207,31 +254,37 @@
     localWhisperToggle.addEventListener("change", updateLanguageStatus);
   }
   updateLanguageStatus();
+  window.addEventListener("jarvis:ui-translations-applied", () => {
+    updateLocalTtsStatus();
+    updateLanguageStatus();
+    if (isListening) setMicUI(true);
+    else if (localTranscriptionPending && window.JarvisChat) {
+      window.JarvisChat.setStatus(t("voice.transcribingLocally", "● transcribing locally…"), true);
+    } else if (localRecordingStarting && window.JarvisChat) {
+      window.JarvisChat.setStatus(t("voice.requestingMicrophone", "● requesting microphone…"), true);
+    }
+  });
 
   function unlockAudio() {
     if (audioUnlocked) return;
     audioUnlocked = true;
     if ("speechSynthesis" in window && !isMuted) {
-      if (localTtsOnly()) {
-        preferredVoice = pickVoice(true);
-        if (!preferredVoice) {
-          updateLocalTtsStatus();
-          return;
+      preferredVoice = pickVoice(localTtsOnly());
+      if (!localTtsOnly() || preferredVoice) {
+        // Prime speechSynthesis inside user gesture
+        const prime = new SpeechSynthesisUtterance("");
+        prime.volume = 0;
+        if (preferredVoice) {
+          prime.voice = preferredVoice;
+          prime.lang = preferredVoice.lang;
         }
+        window.speechSynthesis.speak(prime);
       }
-      // Prime speechSynthesis inside user gesture
-      const prime = new SpeechSynthesisUtterance("");
-      prime.volume = 0;
-      if (preferredVoice) {
-        prime.voice = preferredVoice;
-        prime.lang = preferredVoice.lang;
-      }
-      window.speechSynthesis.speak(prime);
-      if (pendingLine) {
-        const line = pendingLine;
-        pendingLine = null;
-        speak(line);
-      }
+    }
+    if (pendingLine) {
+      const line = pendingLine;
+      pendingLine = null;
+      speak(line);
     }
   }
 
@@ -243,18 +296,26 @@
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
+    localSpeechGeneration += 1;
+    void cancelLocalSystemSpeech();
   }
 
   function speak(text) {
     const clean = (text || "").trim();
-    if (!clean || isMuted || !("speechSynthesis" in window)) return;
+    if (!clean || isMuted) return;
     const requireLocal = localTtsOnly();
     const voice = pickVoice(requireLocal);
     if (requireLocal && (!voice || voice.localService !== true)) {
       preferredVoice = null;
       updateLocalTtsStatus();
+      if (!audioUnlocked) {
+        pendingLine = clean;
+        return;
+      }
+      if (localSpeechFallbackAvailable) return speakThroughLocalSystem(clean);
       return;
     }
+    if (!("speechSynthesis" in window)) return;
     if (!audioUnlocked) {
       pendingLine = clean;
       return;
@@ -269,6 +330,74 @@
     window.speechSynthesis.speak(utter);
   }
 
+  function splitLocalSpeech(text) {
+    const chunks = [];
+    let remaining = text;
+    while (remaining.length > 1200) {
+      let splitAt = remaining.lastIndexOf(" ", 1200);
+      if (splitAt < 600) splitAt = 1200;
+      chunks.push(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trimStart();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+  }
+
+  function cancelLocalSystemSpeech(keepalive = false) {
+    if (localSpeechStopPromise) return localSpeechStopPromise;
+    if (!localSystemSpeechActive) return Promise.resolve();
+    localSystemSpeechActive = false;
+    localSpeechStopPromise = fetch("/voice/speak/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      keepalive,
+    }).then(async (response) => {
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Local speech could not be stopped.");
+      }
+    }).catch((error) => {
+      if (localTtsStatus) localTtsStatus.textContent = error.message || "Local speech could not be stopped.";
+    }).finally(() => {
+      localSpeechStopPromise = null;
+    });
+    return localSpeechStopPromise;
+  }
+
+  async function speakThroughLocalSystem(text) {
+    const generation = ++localSpeechGeneration;
+    await cancelLocalSystemSpeech();
+    if (generation !== localSpeechGeneration) return;
+    const language = selectedLanguage().split("-")[0].toLowerCase();
+    for (const chunk of splitLocalSpeech(text)) {
+      if (generation !== localSpeechGeneration) return;
+      localSystemSpeechActive = true;
+      try {
+        const response = await fetch("/voice/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: chunk, language }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Local speech output failed.");
+        if (generation !== localSpeechGeneration) return;
+      } catch (error) {
+        if (generation === localSpeechGeneration && localTtsStatus) {
+          localTtsStatus.textContent = error.message || "Local speech output failed.";
+        }
+        return;
+      } finally {
+        localSystemSpeechActive = false;
+      }
+    }
+  }
+
+  window.addEventListener("pagehide", () => {
+    localSpeechGeneration += 1;
+    void cancelLocalSystemSpeech(true);
+  });
+
   function setMicUI(listening) {
     isListening = listening;
     if (micBtn) {
@@ -276,7 +405,7 @@
       micBtn.setAttribute("aria-pressed", String(listening));
     }
     if (window.JarvisChat) {
-      window.JarvisChat.setStatus(listening ? "● listening…" : "", listening);
+      window.JarvisChat.setStatus(listening ? t("voice.listening", "● listening…") : "", listening);
     }
   }
 
@@ -318,17 +447,17 @@
     const blob = new Blob(localChunks, { type: mimeType });
     localChunks = [];
     if (!new Set(["audio/webm", "audio/ogg", "audio/wav", "audio/mp4"]).has(contentType)) {
-      if (window.JarvisChat) window.JarvisChat.showAnswer("This browser produced an unsupported local audio format.", []);
+      if (window.JarvisChat) window.JarvisChat.showAnswer(t("voice.unsupportedLocalFormat", "This browser produced an unsupported local audio format."), []);
       return;
     }
     if (blob.size < 16 || blob.size > MAX_LOCAL_AUDIO_BYTES) {
-      if (window.JarvisChat) window.JarvisChat.showAnswer("Local recording is empty or exceeds the 5 MiB limit.", []);
+      if (window.JarvisChat) window.JarvisChat.showAnswer(t("voice.localAudioLimit", "Local recording is empty or exceeds the 5 MiB limit."), []);
       return;
     }
 
     localTranscriptionPending = true;
     if (micBtn) micBtn.disabled = true;
-    if (window.JarvisChat) window.JarvisChat.setStatus("● transcribing locally…", true);
+    if (window.JarvisChat) window.JarvisChat.setStatus(t("voice.transcribingLocally", "● transcribing locally…"), true);
     try {
       const response = await fetch("/hear", {
         method: "POST",
@@ -340,12 +469,12 @@
       });
       const data = await response.json();
       if (!response.ok || typeof data.transcript !== "string") {
-        throw new Error(data.error || "Local transcription failed.");
+        throw new Error(data.error || t("voice.localTranscriptionFailed", "Local transcription failed."));
       }
       dispatchTranscript(data.transcript);
     } catch (error) {
       if (window.JarvisChat) {
-        window.JarvisChat.showAnswer(error.message || "Local Whisper worker could not be reached.", []);
+        window.JarvisChat.showAnswer(error.message || t("voice.localWorkerUnavailable", "Local Whisper worker could not be reached."), []);
       }
     } finally {
       localTranscriptionPending = false;
@@ -368,7 +497,7 @@
     if (!localWhisperSupportsSelectedLanguage()) {
       if (window.JarvisChat) {
         window.JarvisChat.showAnswer(
-          "The selected language is not supported by the configured local Whisper model. Choose a supported language; no audio was recorded.",
+          t("voice.localLanguageUnsupported", "The selected language is not supported by the configured local Whisper model. Choose a supported language; no audio was recorded."),
           []
         );
       }
@@ -377,13 +506,13 @@
     const mediaDevices = window.navigator && window.navigator.mediaDevices;
     const MediaRecorderType = window.MediaRecorder;
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function" || !MediaRecorderType) {
-      if (window.JarvisChat) window.JarvisChat.showAnswer("Local recording is unavailable in this browser.", []);
+      if (window.JarvisChat) window.JarvisChat.showAnswer(t("voice.recordingUnavailable", "Local recording is unavailable in this browser."), []);
       return;
     }
 
     localRecordingStarting = true;
     if (micBtn) micBtn.disabled = true;
-    if (window.JarvisChat) window.JarvisChat.setStatus("● requesting microphone…", true);
+    if (window.JarvisChat) window.JarvisChat.setStatus(t("voice.requestingMicrophone", "● requesting microphone…"), true);
     try {
       localStream = await mediaDevices.getUserMedia({ audio: true });
       const mimeType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/wav", "audio/mp4"]
@@ -398,13 +527,13 @@
         if (event.data && event.data.size) localChunks.push(event.data);
       };
       recorder.onerror = () => {
-        localRecordingError = "Local microphone recording failed.";
+        localRecordingError = t("voice.localRecordingFailed", "Local microphone recording failed.");
         if (recorder.state === "recording") recorder.stop();
       };
       recorder.onstop = () => {
         submitLocalRecording(recorder)
           .catch(() => {
-            if (window.JarvisChat) window.JarvisChat.showAnswer("Local transcription failed.", []);
+            if (window.JarvisChat) window.JarvisChat.showAnswer(t("voice.localTranscriptionFailed", "Local transcription failed."), []);
           })
           .finally(() => {
             resolveStop();
@@ -415,7 +544,7 @@
       localRecordingStarting = false;
       if (micBtn) micBtn.disabled = false;
       setMicUI(true);
-      if (window.JarvisChat) window.JarvisChat.setStatus("● listening locally…", true);
+      if (window.JarvisChat) window.JarvisChat.setStatus(t("voice.listeningLocally", "● listening locally…"), true);
       localStopTimer = setTimeout(() => {
         if (localRecorder && localRecorder.state === "recording") localRecorder.stop();
       }, LOCAL_RECORDING_MS);
@@ -428,8 +557,8 @@
       if (micBtn) micBtn.disabled = false;
       if (window.JarvisChat) {
         const message = error && error.name === "NotAllowedError"
-          ? "Microphone permission was denied. Allow microphone access and try again."
-          : "Unable to start local microphone recording.";
+          ? t("voice.permissionDenied", "Microphone permission was denied. Allow microphone access and try again.")
+          : t("voice.localRecordingStartFailed", "Unable to start local microphone recording.");
         window.JarvisChat.showAnswer(message, []);
         window.JarvisChat.setStatus("", false);
       }
@@ -447,7 +576,7 @@
     if (!SpeechRec) {
       if (window.JarvisChat) {
         window.JarvisChat.showAnswer(
-          "Speech recognition requires Google Chrome or Microsoft Edge.",
+          t("voice.browserRecognitionRequired", "Speech recognition requires Google Chrome or Microsoft Edge."),
           []
         );
       }
@@ -498,7 +627,7 @@
       setMicUI(false);
       if (window.JarvisChat) {
         window.JarvisChat.showAnswer(
-          "Speech recognition failed. Check browser microphone permission and try again.",
+          t("voice.recognitionFailed", "Speech recognition failed. Check browser microphone permission and try again."),
           []
         );
       }
@@ -520,7 +649,7 @@
       bufferedTranscript = "";
       setMicUI(false);
       if (window.JarvisChat) {
-        window.JarvisChat.showAnswer("Unable to start speech recognition. Try again, sir.", []);
+        window.JarvisChat.showAnswer(t("voice.recognitionStartFailed", "Unable to start speech recognition. Try again, sir."), []);
       }
     }
   }

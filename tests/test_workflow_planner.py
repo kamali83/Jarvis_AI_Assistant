@@ -27,7 +27,7 @@ class WorkflowPlannerTests(unittest.TestCase):
         self.assertEqual(sent, {"task": "find the release date", "enabled_tools": tools})
         self.assertNotIn("notes", sent)
 
-    def test_refuses_claude_cli_planning_until_its_tool_permissions_are_constrained(self) -> None:
+    def test_refuses_claude_cli_planning_without_a_bounded_output_budget(self) -> None:
         with patch("server.call_claude_cli") as cli:
             with self.assertRaisesRegex(WorkflowError, "claude_cli"):
                 call_workflow_planner(

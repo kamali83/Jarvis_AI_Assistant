@@ -9,11 +9,22 @@
   const startBtn = document.getElementById("workflow-start");
   const approveBtn = document.getElementById("workflow-approve");
   const cancelBtn = document.getElementById("workflow-cancel");
+  const i18n = window.JarvisI18n;
   let workflowId = null;
   let currentState = "idle";
 
+  function t(key, fallback, values = {}) {
+    return i18n ? i18n.t(key, fallback, values) : fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
   function setStatus(text) {
-    if (statusEl) statusEl.textContent = text || "";
+    if (statusEl && i18n) i18n.setPlainText(statusEl, text || "");
+    else if (statusEl) statusEl.textContent = text || "";
+  }
+
+  function setStatusKey(key, fallback, values = {}) {
+    if (i18n) i18n.setText(statusEl, key, fallback, values);
+    else if (statusEl) statusEl.textContent = t(key, fallback, values);
   }
 
   async function requestJson(url, payload) {
@@ -23,7 +34,7 @@
       body: JSON.stringify(payload),
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Workflow request failed.");
+    if (!response.ok) throw new Error(data.error || t("workflow.requestFailed", "Workflow request failed."));
     return data;
   }
 
@@ -32,7 +43,7 @@
     currentState = state.state;
     resultsEl.textContent = "";
     const summary = document.createElement("p");
-    summary.textContent = `${state.summary || "Workflow"} · ${state.state}`;
+    summary.textContent = `${state.summary || t("workflow.summary", "Workflow")} · ${state.state}`;
     resultsEl.appendChild(summary);
 
     (state.steps || []).forEach((step, index) => {
@@ -59,7 +70,13 @@
     if (state.pending_approval) {
       const warning = document.createElement("p");
       warning.dataset.approvalId = state.pending_approval.approval_id;
-      warning.textContent = `Approval required: ${state.pending_approval.summary}. Review the step inputs above.`;
+      if (i18n) {
+        i18n.setText(warning, "workflow.approval", "Approval required: {{summary}}. Review the step inputs above.", {
+          summary: state.pending_approval.summary,
+        });
+      } else {
+        warning.textContent = `Approval required: ${state.pending_approval.summary}. Review the step inputs above.`;
+      }
       resultsEl.appendChild(warning);
     }
     if (state.error) {
@@ -72,13 +89,10 @@
     approveBtn.hidden = state.state !== "awaiting_approval";
     cancelBtn.disabled = !["planned", "awaiting_approval"].includes(state.state);
     planBtn.disabled = ["planned", "running", "awaiting_approval"].includes(state.state);
-    setStatus(
-      state.state === "planned"
-        ? "Plan only; no tools have run."
-        : state.state === "awaiting_approval"
-          ? "Paused for explicit approval before a write."
-          : `Workflow ${state.state}.`
-    );
+    if (state.state === "planned") setStatusKey("workflow.planOnly", "Plan only; no tools have run.");
+    else if (state.state === "awaiting_approval") {
+      setStatusKey("workflow.pausedForApproval", "Paused for explicit approval before a write.");
+    } else setStatusKey("workflow.state", "Workflow {{state}}.", { state: state.state });
   }
 
   async function runRequest(path, payload) {
@@ -86,7 +100,7 @@
       const state = await requestJson(path, payload);
       render(state.workflow || state);
     } catch (error) {
-      setStatus(error.message || "Workflow operation failed.");
+      setStatus(error.message || t("workflow.operationFailed", "Workflow operation failed."));
       if (currentState === "planned") startBtn.disabled = false;
       if (currentState === "awaiting_approval") approveBtn.disabled = false;
       if (["planned", "awaiting_approval"].includes(currentState)) cancelBtn.disabled = false;
@@ -103,12 +117,15 @@
   if (planBtn) {
     planBtn.addEventListener("click", async () => {
       planBtn.disabled = true;
-      setStatus("Your task and enabled tool descriptions go to the configured planner. No notes are sent and no tool is run yet.");
+      setStatusKey(
+        "workflow.planningDisclosure",
+        "Your task and enabled tool descriptions go to the configured planner. No notes are sent and no tool is run yet.",
+      );
       try {
         const plan = await requestJson("/workflows/plan", { task: taskInput.value });
         render(plan);
       } catch (error) {
-        setStatus(error.message || "Workflow planning failed.");
+        setStatus(error.message || t("workflow.planningFailed", "Workflow planning failed."));
         planBtn.disabled = false;
       } finally {
         if (currentState !== "planned" && currentState !== "running" && currentState !== "awaiting_approval") {
@@ -133,7 +150,7 @@
       const approval = resultsEl.querySelector("[data-approval-id]");
       const approvalId = approval && approval.dataset.approvalId;
       if (!approvalId) {
-        setStatus("Approval ticket is missing; cancel and create a fresh plan.");
+        setStatusKey("workflow.missingApproval", "Approval ticket is missing; cancel and create a fresh plan.");
         approveBtn.disabled = false;
         return;
       }
@@ -147,11 +164,12 @@
 
   if (cancelBtn) {
     cancelBtn.addEventListener("click", () => {
-      if (!workflowId || !window.confirm("Cancel this workflow?")) return;
+      if (!workflowId || !window.confirm(t("workflow.cancelConfirm", "Cancel this workflow?"))) return;
       cancelBtn.disabled = true;
       return runRequest("/workflows/cancel", { workflow_id: workflowId, confirm: true });
     });
   }
 
+  setStatusKey("workflow.none", "No workflow planned");
   window.JarvisWorkflows = { render };
 })();

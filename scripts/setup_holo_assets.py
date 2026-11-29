@@ -128,7 +128,10 @@ def install_assets() -> None:
     license_data = _read_or_download(
         CACHE_DIR / "mediapipe-LICENSE", MEDIAPIPE_LICENSE_URL, MAX_LICENSE_BYTES
     )
-    git_blob = hashlib.sha1(b"blob " + str(len(license_data)).encode() + b"\0" + license_data).hexdigest()
+    git_blob = hashlib.sha1(
+        b"blob " + str(len(license_data)).encode() + b"\0" + license_data,
+        usedforsecurity=False,
+    ).hexdigest()
     if git_blob != MEDIAPIPE_LICENSE_GIT_BLOB_SHA1:
         raise HoloAssetError("MediaPipe Apache license file did not match its pinned Git blob")
 

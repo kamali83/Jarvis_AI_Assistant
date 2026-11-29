@@ -16,10 +16,21 @@
   const focusViewPause = document.getElementById("focus-view-pause");
   const focusViewResume = document.getElementById("focus-view-resume");
   const focusViewEnd = document.getElementById("focus-view-end");
+  const i18n = window.JarvisI18n;
 
   let current = { state: "idle", remaining_seconds: 0, topic: "" };
   let deadlineMs = 0;
   let finishing = false;
+
+  function setUiStatus(key, fallback, values = {}) {
+    if (i18n) i18n.setText(statusEl, key, fallback, values);
+    else if (statusEl) statusEl.textContent = fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
+  function setPlainText(element, value) {
+    if (i18n) i18n.setPlainText(element, value);
+    else if (element) element.textContent = value == null ? "" : String(value);
+  }
 
   function formatTime(totalSeconds) {
     const minutes = Math.floor(totalSeconds / 60);
@@ -32,20 +43,26 @@
     let remaining = 0;
     if (current.state === "active") {
       remaining = Math.max(0, Math.ceil((deadlineMs - Date.now()) / 1000));
-      statusEl.textContent = `Focus ${formatTime(remaining)}${current.topic ? ` — ${current.topic}` : ""}`;
+      setUiStatus("focus.running", "Focus {{time}}{{topic}}", {
+        time: formatTime(remaining),
+        topic: current.topic ? ` — ${current.topic}` : "",
+      });
       if (remaining === 0 && !finishing) {
         finishing = true;
         refreshStatus();
       }
     } else if (current.state === "paused") {
       remaining = Math.max(0, Math.ceil(Number(current.remaining_seconds) || 0));
-      statusEl.textContent = `Paused ${formatTime(remaining)}${current.topic ? ` — ${current.topic}` : ""}`;
+      setUiStatus("focus.paused", "Paused {{time}}{{topic}}", {
+        time: formatTime(remaining),
+        topic: current.topic ? ` — ${current.topic}` : "",
+      });
     } else if (current.state === "completed") {
-      statusEl.textContent = "Focus complete";
+      setUiStatus("focus.complete", "Focus complete");
     } else if (current.state === "aborted") {
-      statusEl.textContent = "Focus ended";
+      setUiStatus("focus.ended", "Focus ended");
     } else {
-      statusEl.textContent = "Focus idle";
+      setUiStatus("focus.idle", "Focus idle");
     }
 
     const engaged = current.state === "active" || current.state === "paused";
@@ -55,8 +72,8 @@
     if (endBtn) endBtn.disabled = !engaged;
     if (focusViewToggle) focusViewToggle.disabled = !engaged;
     if (focusViewClock) focusViewClock.textContent = formatTime(remaining);
-    if (focusViewTopic) focusViewTopic.textContent = current.topic || "No task set";
-    if (focusViewStatus) focusViewStatus.textContent = statusEl.textContent;
+    if (focusViewTopic) setPlainText(focusViewTopic, current.topic || (i18n ? i18n.t("focus.noTask", "No task set") : "No task set"));
+    if (focusViewStatus) setPlainText(focusViewStatus, statusEl.textContent);
     if (focusViewPause) focusViewPause.disabled = current.state !== "active";
     if (focusViewResume) focusViewResume.disabled = current.state !== "paused";
     if (focusViewEnd) focusViewEnd.disabled = !engaged;
@@ -78,7 +95,7 @@
       update(data);
     } catch (err) {
       finishing = false;
-      if (statusEl) statusEl.textContent = "Unable to read focus timer.";
+      setUiStatus("focus.timerError", "Unable to read focus timer.");
     }
   }
 
@@ -93,7 +110,7 @@
       if (!response.ok) throw new Error(data.error || "Focus timer request failed.");
       update(data);
     } catch (err) {
-      if (statusEl) statusEl.textContent = err.message || "Focus timer request failed.";
+      setPlainText(statusEl, err.message || (i18n ? i18n.t("focus.requestError", "Focus timer request failed.") : "Focus timer request failed."));
     }
   }
 
@@ -111,7 +128,7 @@
   if (focusViewToggle && focusView) {
     focusViewToggle.addEventListener("click", () => {
       if (typeof focusView.showModal !== "function") {
-        if (statusEl) statusEl.textContent = "Focus view is not supported by this browser.";
+        setUiStatus("focus.viewUnsupported", "Focus view is not supported by this browser.");
         return;
       }
       if (!focusView.open) {
@@ -138,6 +155,7 @@
 
   window.setInterval(render, 1000);
   refreshStatus();
+  window.addEventListener("jarvis:ui-translations-applied", render);
 
   window.JarvisFocus = { update, refreshStatus };
 })();

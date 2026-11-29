@@ -16,7 +16,7 @@ function loadTelegram(configured, enabled) {
         : { configured: false, error: "Configure Telegram credentials in the environment." };
     return { ok: true, json: async () => data };
   };
-  const window = {};
+  const window = { addEventListener() {} };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/telegram.js"), "utf8");
   vm.runInNewContext(source, {
     window,

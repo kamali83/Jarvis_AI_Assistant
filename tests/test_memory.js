@@ -15,6 +15,7 @@ function loadMemoryUi() {
     hidden: false,
     className: "",
     maxLength: 0,
+    dataset: {},
     children: [],
     addEventListener(_event, handler) { this.clickHandler = handler; },
     append(...children) { this.children.push(...children); },
@@ -48,7 +49,7 @@ function loadMemoryUi() {
     }
     return { ok: true, json: async () => ({ ok: true, count: 1 }) };
   };
-  const window = { confirm: () => true };
+  const window = { addEventListener() {}, confirm: () => true };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/memory.js"), "utf8");
   vm.runInNewContext(source, {
     window,

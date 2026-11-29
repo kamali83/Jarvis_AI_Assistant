@@ -24,6 +24,16 @@
   const video = document.getElementById("holo-video");
   const canvas = document.getElementById("holo-canvas");
   const context = canvas && canvas.getContext("2d");
+  const i18n = window.JarvisI18n;
+
+  function t(key, fallback, values = {}) {
+    return i18n ? i18n.t(key, fallback, values) : fallback.replace(/\{\{([A-Za-z]+)\}\}/g, (_match, name) => String(values[name] ?? ""));
+  }
+
+  function setUiStatus(key, fallback, values = {}) {
+    if (i18n) i18n.setText(statusElement, key, fallback, values);
+    else if (statusElement) statusElement.textContent = t(key, fallback, values);
+  }
 
   let stream = null;
   let landmarker = null;
@@ -35,10 +45,6 @@
   let previousActionGesture = null;
   let lastGestureActionAt = -Infinity;
   const PINCH_ACTION_COOLDOWN_MS = 1200;
-
-  function setStatus(message) {
-    if (statusElement) statusElement.textContent = message;
-  }
 
   function classifyGesture(landmarks) {
     if (!Array.isArray(landmarks) || landmarks.length < 21) return "No hand";
@@ -70,14 +76,14 @@
       const galaxy = window.JarvisGalaxy;
       if (actionGesture === "Pinch" && galaxy && typeof galaxy.toggleIdleDrift === "function") {
         const enabled = galaxy.toggleIdleDrift();
-        actionStatus = `Orbit ${enabled ? "resumed" : "paused"}`;
+        actionStatus = t(enabled ? "holo.orbitResumed" : "holo.orbitPaused", enabled ? "Orbit resumed" : "Orbit paused");
         lastGestureActionAt = timestamp;
       } else if (actionGesture === "Peace" && galaxy && typeof galaxy.resetCamera === "function") {
         galaxy.resetCamera();
-        actionStatus = "Camera reset";
+        actionStatus = t("holo.cameraReset", "Camera reset");
         lastGestureActionAt = timestamp;
       } else {
-        actionStatus = "Gesture control unavailable";
+        actionStatus = t("holo.gestureUnavailable", "Gesture control unavailable");
       }
     }
     previousActionGesture = actionGesture;
@@ -117,7 +123,7 @@
   async function loadLandmarker() {
     const manifestResponse = await fetch(ASSET_MANIFEST_URL, { cache: "no-store" });
     if (!manifestResponse.ok) {
-      throw new Error("Run .venv/bin/python scripts/setup_holo_assets.py --install first.");
+      throw new Error(t("holo.assetsRequired", "Run the local HOLO asset setup before starting."));
     }
     const manifest = await manifestResponse.json();
     if (
@@ -125,24 +131,24 @@
       || manifest.version !== "1.2.3"
       || manifest.model?.sha256 !== EXPECTED_MODEL_SHA256
     ) {
-      throw new Error("Local HOLO asset manifest does not match the pinned version.");
+      throw new Error(t("holo.manifestMismatch", "Local HOLO asset manifest does not match the pinned version."));
     }
 
     const modelResponse = await fetch(MODEL_URL, { cache: "no-store" });
-    if (!modelResponse.ok) throw new Error("The local hand-tracking model could not be read.");
+    if (!modelResponse.ok) throw new Error(t("holo.modelReadFailed", "The local hand-tracking model could not be read."));
     const modelBuffer = await modelResponse.arrayBuffer();
     if (modelBuffer.byteLength === 0 || modelBuffer.byteLength > MAX_MODEL_BYTES) {
-      throw new Error("The local hand-tracking model has an invalid size.");
+      throw new Error(t("holo.modelSizeInvalid", "The local hand-tracking model has an invalid size."));
     }
     if (!window.crypto || !window.crypto.subtle) {
-      throw new Error("This browser cannot verify the local hand-tracking model.");
+      throw new Error(t("holo.cryptoUnavailable", "This browser cannot verify the local hand-tracking model."));
     }
     const digest = await window.crypto.subtle.digest("SHA-256", modelBuffer);
     const actualHash = [...new Uint8Array(digest)]
       .map((value) => value.toString(16).padStart(2, "0"))
       .join("");
     if (actualHash !== EXPECTED_MODEL_SHA256) {
-      throw new Error("The local hand-tracking model failed its SHA-256 check.");
+      throw new Error(t("holo.modelHashMismatch", "The local hand-tracking model failed its SHA-256 check."));
     }
 
     const { FilesetResolver, HandLandmarker } = await import("/vendor/mediapipe/vision_bundle.mjs");
@@ -196,13 +202,29 @@
       drawLandmarks(hands);
       const { gestures, actionStatus } = processLandmarks(hands, timestamp);
       if (hands.length === 0) {
-        setStatus(`No hands detected. Frames remain in this browser.${actionStatus ? ` ${actionStatus}.` : ""}`);
+        setUiStatus("holo.noHands", "No hands detected. Frames remain in this browser.{{action}}", {
+          action: actionStatus ? ` ${actionStatus}.` : "",
+        });
       } else {
-        setStatus(`${hands.length} hand(s) detected · ${gestures.join(", ")} · local only${actionStatus ? ` · ${actionStatus}` : ""}`);
+        const labels = {
+          "No hand": ["holo.noHand", "No hand"],
+          Pinch: ["holo.pinch", "Pinch"],
+          Peace: ["holo.peace", "Peace"],
+          "Hand tracked": ["holo.handTracked", "Hand tracked"],
+        };
+        const translatedGestures = gestures.map((gesture) => {
+          const entry = labels[gesture];
+          return entry ? t(entry[0], entry[1]) : gesture;
+        });
+        setUiStatus("holo.handDetected", "{{count}} hand(s) detected · {{gestures}} · local only{{action}}", {
+          count: hands.length,
+          gestures: translatedGestures.join(", "),
+          action: actionStatus ? ` · ${actionStatus}` : "",
+        });
       }
     } catch (_error) {
       stopCamera();
-      setStatus("Local hand tracking stopped after an inference error.");
+      setUiStatus("holo.inferenceStopped", "Local hand tracking stopped after an inference error.");
     }
   }
 
@@ -211,7 +233,7 @@
     const currentAttempt = ++attemptId;
     starting = true;
     if (startButton) startButton.disabled = true;
-    setStatus("Loading the verified local hand-tracking model…");
+    setUiStatus("holo.loadingModel", "Loading the verified local hand-tracking model…");
     let loadedLandmarker = null;
     try {
       loadedLandmarker = await loadLandmarker();
@@ -221,7 +243,7 @@
       }
       const mediaDevices = window.navigator && window.navigator.mediaDevices;
       if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") {
-        throw new Error("Camera access is unavailable in this browser.");
+        throw new Error(t("holo.cameraUnavailable", "Camera access is unavailable in this browser."));
       }
       stream = await mediaDevices.getUserMedia({
         video: { width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 15, max: 15 } },
@@ -244,30 +266,30 @@
       starting = false;
       running = true;
       if (stopButton) stopButton.disabled = false;
-      setStatus("Local hand tracking active. No audio is captured and frames are not uploaded.");
+      setUiStatus("holo.active", "Local hand tracking active. No audio is captured and frames are not uploaded.");
       animationFrame = requestAnimationFrame(renderLoop);
     } catch (error) {
       if (loadedLandmarker) loadedLandmarker.close();
       stopCamera();
       const message = error && typeof error.message === "string" ? error.message : "Unknown setup error.";
-      setStatus(`Unable to start local hand tracking: ${message}`);
+      setUiStatus("holo.startFailed", "Unable to start local hand tracking: {{error}}", { error: message });
     }
   }
 
   if (openButton && dialog) {
     openButton.addEventListener("click", () => {
       if (typeof dialog.showModal !== "function") {
-        setStatus("Local HOLO requires a browser with native dialog support.");
+        setUiStatus("holo.dialogUnsupported", "Local HOLO requires a browser with native dialog support.");
         return;
       }
       if (!dialog.open) {
-        setStatus("Camera is off. Start tracking to request camera permission.");
+        setUiStatus("holo.cameraOffStart", "Camera is off. Start tracking to request camera permission.");
         dialog.showModal();
       }
     });
     dialog.addEventListener("close", () => {
       stopCamera();
-      setStatus("Camera is off. Frames are processed locally when tracking is active.");
+      setUiStatus("holo.cameraOffLocal", "Camera is off. Frames are processed locally when tracking is active.");
     });
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
@@ -277,7 +299,7 @@
   if (startButton) startButton.addEventListener("click", startCamera);
   if (stopButton) stopButton.addEventListener("click", () => {
     stopCamera();
-    setStatus("Tracking stopped. Camera is off.");
+    setUiStatus("holo.trackingStopped", "Tracking stopped. Camera is off.");
   });
   if (closeButton) closeButton.addEventListener("click", closeDialog);
   document.addEventListener("visibilitychange", () => {

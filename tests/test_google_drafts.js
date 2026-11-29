@@ -51,7 +51,7 @@ function loadGmailDraftUi() {
     }
     return { ok: true, json: async () => ({ draft_id: "draft-abc", status: "draft_created" }) };
   };
-  const window = { location: { assign: (url) => redirects.push(url) } };
+  const window = { addEventListener() {}, location: { assign: (url) => redirects.push(url) } };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/google-drafts.js"), "utf8");
   vm.runInNewContext(source, {
     window,

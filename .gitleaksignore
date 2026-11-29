@@ -1,0 +1,7 @@
+# Owner: kamali83
+# Reason: The value in tests/test_retell.py is a synthetic unit-test fixture, not a credential.
+# Confirmed: 2026-11-28
+# Expires: 2027-05-28
+e1684445f0b9f3443097d95c07f9eb54e25e2826:tests/test_retell.py:generic-api-key:21
+59b1f29f49429179dae50de831dc068c56738964:tests/test_retell.py:generic-api-key:21
+04b89f8361392ef222de31379b2b95bae2326c34:tests/test_retell.py:generic-api-key:21

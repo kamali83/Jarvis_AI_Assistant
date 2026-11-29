@@ -15,6 +15,7 @@ function loadVoice(search = "", localTtsOnly = false, voices = [
   const messages = [];
   const statuses = [];
   const recognitions = [];
+  const requests = [];
   const localTtsToggle = {
     checked: localTtsOnly,
     addEventListener(_event, handler) { this.changeHandler = handler; },
@@ -95,7 +96,11 @@ function loadVoice(search = "", localTtsOnly = false, voices = [
           : null,
     createElement: () => ({ value: "", textContent: "" }),
   };
-  const fetch = localAudio.fetch || (async () => ({ ok: false, json: async () => ({}) }));
+  const fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (localAudio.fetch) return localAudio.fetch(url, options);
+    return { ok: false, json: async () => ({}) };
+  };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/voice.js"), "utf8");
   vm.runInNewContext(source, {
     window,
@@ -113,6 +118,7 @@ function loadVoice(search = "", localTtsOnly = false, voices = [
   return {
     window, handlers, timers, spoken, submitted, messages, statuses, recognitions, micButton,
     localTtsToggle, localTtsStatus, localWhisperToggle, languageSelect, languageStatus,
+    requests,
   };
 }
 
@@ -178,6 +184,59 @@ test("local TTS does not fall back to a remote voice when no local voice exists"
 
   assert.deepEqual(state.spoken, []);
   assert.match(state.localTtsStatus.textContent, /remote voices will not be used/);
+});
+
+test("opted-in local TTS uses the speech-dispatcher fallback when the browser has no voice", async () => {
+  const state = loadVoice("", true, [], false, {
+    fetch: async (url) => ({
+      ok: true,
+      json: async () => url === "/voice/speech/status"
+        ? { available: true, backend: "speech-dispatcher" }
+        : { spoken: true },
+    }),
+  });
+  await state.localTtsToggle.changeHandler();
+  state.window.JarvisVoice.unlockAudio();
+  await state.window.JarvisVoice.speak("Local system speech.");
+
+  assert.deepEqual(state.requests.map((request) => request.url), ["/voice/speech/status", "/voice/speak"]);
+  const speechRequest = state.requests[1];
+  assert.equal(speechRequest.options.method, "POST");
+  assert.deepEqual(JSON.parse(speechRequest.options.body), { text: "Local system speech.", language: "en" });
+  assert.match(state.localTtsStatus.textContent, /Local device voice/);
+});
+
+test("local TTS does not call the system fallback when it is unavailable", async () => {
+  const state = loadVoice("", true, [], false, {
+    fetch: async () => ({ ok: true, json: async () => ({ available: false }) }),
+  });
+  await state.localTtsToggle.changeHandler();
+  state.window.JarvisVoice.unlockAudio();
+  await state.window.JarvisVoice.speak("Keep this local.");
+
+  assert.deepEqual(state.requests.map((request) => request.url), ["/voice/speech/status"]);
+  assert.match(state.localTtsStatus.textContent, /remote voices will not be used/);
+});
+
+test("local speech chunks stay within the server's text limit", async () => {
+  const state = loadVoice("", true, [], false, {
+    fetch: async (url) => ({
+      ok: true,
+      json: async () => url === "/voice/speech/status"
+        ? { available: true, backend: "speech-dispatcher" }
+        : { spoken: true },
+    }),
+  });
+  await state.localTtsToggle.changeHandler();
+  state.window.JarvisVoice.unlockAudio();
+  await state.window.JarvisVoice.speak("word ".repeat(300));
+
+  const chunks = state.requests
+    .filter((request) => request.url === "/voice/speak")
+    .map((request) => JSON.parse(request.options.body).text);
+  assert.equal(chunks.length, 2);
+  assert.ok(chunks.every((chunk) => chunk.length <= 1200));
+  assert.equal(chunks.join(" ").replace(/\s+/g, " ").trim(), "word ".repeat(300).trim());
 });
 
 test("selected browser language controls speech output and recognition", () => {

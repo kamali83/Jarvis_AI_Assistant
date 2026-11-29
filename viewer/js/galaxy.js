@@ -52,7 +52,12 @@
   function updateStatsAndLegend() {
     const statsEl = document.getElementById("hud-stats");
     if (statsEl) {
-      statsEl.textContent = `${graphData.nodes.length} notes · ${graphData.links.length} links`;
+      const values = { notes: graphData.nodes.length, links: graphData.links.length };
+      if (window.JarvisI18n) {
+        window.JarvisI18n.setText(statsEl, "status.stats", "{{notes}} notes · {{links}} links", values);
+      } else {
+        statsEl.textContent = `${values.notes} notes · ${values.links} links`;
+      }
     }
     const legendEl = document.getElementById("legend");
     if (!legendEl) return;

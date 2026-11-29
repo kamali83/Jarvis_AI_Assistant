@@ -40,6 +40,20 @@ class LoadConfigTests(unittest.TestCase):
         self.assertTrue(configured)
         self.assertEqual(call_provider.call_args.args[1], "Respond in Spanish (Spain).")
 
+    def test_legacy_provider_receives_optional_output_limit(self) -> None:
+        with (
+            patch("server.SWAP.get_active", return_value={"provider": "ollama", "model": "test-model"}),
+            patch("server.MODEL_IDS", {"test-model"}),
+            patch("server.call_ollama", return_value="translated") as call_provider,
+        ):
+            answer, configured = call_active_brain(
+                {}, [], "fixed UI labels only", system_prompt="Translate labels.", max_tokens=2048
+            )
+
+        self.assertEqual(answer, "translated")
+        self.assertTrue(configured)
+        self.assertEqual(call_provider.call_args.kwargs["max_tokens"], 2048)
+
     def test_rejects_non_object_json(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.json"

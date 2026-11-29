@@ -27,7 +27,7 @@ function loadPhone() {
       json: async () => ({ call_id: "call_123", call_status: "ongoing", duration_ms: 12000 }),
     };
   };
-  const window = {};
+  const window = { addEventListener() {} };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/phone.js"), "utf8");
   vm.runInNewContext(source, { window, document: { getElementById: (id) => elements[id] || null }, fetch });
   return { elements, requests, window };

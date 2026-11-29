@@ -32,6 +32,7 @@ function loadFocus(initialStatus) {
   const requests = [];
   const window = {
     setInterval(callback) { this.render = callback; return 1; },
+    addEventListener() {},
   };
   const document = { getElementById: (id) => elements[id] || null };
   const fetch = async (url, options = {}) => {

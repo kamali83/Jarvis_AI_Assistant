@@ -26,7 +26,7 @@ function loadGoogleRead(authorizationUrl, calendarEnabled = true) {
         : { connected: false, scopes: [], read_only: true };
     return { ok: true, json: async () => data };
   };
-  const window = { location: { assign: (url) => assigned.push(url) } };
+  const window = { addEventListener() {}, location: { assign: (url) => assigned.push(url) } };
   const source = fs.readFileSync(path.join(__dirname, "../viewer/js/google-read.js"), "utf8");
   vm.runInNewContext(source, {
     window,
