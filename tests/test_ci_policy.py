@@ -61,7 +61,7 @@ class CiPolicyTests(unittest.TestCase):
             workflow,
         )
 
-    def test_secret_scan_verifies_pinned_binary_and_redacts_introduced_commit_scan(self) -> None:
+    def test_secret_scan_verifies_pinned_binary_and_scans_full_history_with_expiring_fingerprints(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         secret_job = workflow.split("  secret-scan:", 1)[1]
         self.assertIn('GITLEAKS_VERSION: "8.30.1"', secret_job)
@@ -69,7 +69,33 @@ class CiPolicyTests(unittest.TestCase):
         self.assertIn("fetch-depth: 0", secret_job)
         self.assertIn("persist-credentials: false", secret_job)
         self.assertIn("sha256sum --check --strict", secret_job)
-        self.assertIn("gitleaks git --redact --no-banner --exit-code 1 --log-opts", secret_job)
+        self.assertIn("gitleaks git --redact --no-banner --gitleaks-ignore-path .gitleaksignore --exit-code 1 .", secret_job)
+        self.assertIn("Enforce reviewed suppression expiry", secret_job)
+        ignore = (ROOT / ".gitleaksignore").read_text(encoding="utf-8")
+        self.assertIn("Owner: kamali83", ignore)
+        self.assertIn("Reason: The value in tests/test_retell.py is a synthetic unit-test fixture", ignore)
+        self.assertIn("Expires: 2027-05-28", ignore)
+        self.assertEqual(len([line for line in ignore.splitlines() if line and not line.startswith("#")]), 3)
+        self.assertIn('API_KEY = "test-key"', (ROOT / "tests/test_retell.py").read_text(encoding="utf-8"))
+
+    def test_javascript_sast_uses_digest_pinned_offline_semgrep_with_test_fixtures(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        javascript_job = workflow.split("  javascript-sast:", 1)[1]
+        rules = (ROOT / ".semgrep" / "javascript-security.yml").read_text(encoding="utf-8")
+        self.assertIn("semgrep/semgrep@sha256:4150825595755b157d47ddd05d263814b5429617336faa645f3ad15892ca946d", javascript_job)
+        self.assertIn("--network none --read-only", javascript_job)
+        self.assertIn("--security-opt no-new-privileges --cap-drop ALL", javascript_job)
+        self.assertIn("semgrep scan --metrics off --strict --error", javascript_job)
+        self.assertIn("--config .semgrep/javascript-security.yml viewer/js", javascript_job)
+        self.assertIn("semgrep-fixtures/javascript", javascript_job)
+        for rule_id in (
+            "jarvis.javascript.dynamic-eval",
+            "jarvis.javascript.dynamic-function",
+            "jarvis.javascript.document-write",
+            "jarvis.javascript.html-insertion-sink",
+        ):
+            self.assertIn(rule_id, rules)
+        self.assertIn('"semgrep.jarvis.javascript.html-insertion-sink": 3', javascript_job)
 
     def test_optional_whisper_dependencies_are_only_installed_on_python_312_without_weights(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")

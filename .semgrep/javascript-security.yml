@@ -1,0 +1,39 @@
+rules:
+  - id: jarvis.javascript.dynamic-eval
+    languages: [javascript, typescript]
+    message: Avoid dynamic code evaluation; validate data and use explicit operations instead.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+    pattern: eval($CODE)
+
+  - id: jarvis.javascript.dynamic-function
+    languages: [javascript, typescript]
+    message: Avoid the Function constructor because it evaluates a dynamic code string.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+    pattern: new Function(...)
+
+  - id: jarvis.javascript.document-write
+    languages: [javascript, typescript]
+    message: Avoid document.write; use safe DOM APIs and textContent.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-79: Improper Neutralization of Input During Web Page Generation"
+    pattern: document.write(...)
+
+  - id: jarvis.javascript.html-insertion-sink
+    languages: [javascript, typescript]
+    message: Review HTML insertion sinks for untrusted data; prefer textContent or safe DOM construction.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-79: Improper Neutralization of Input During Web Page Generation"
+    pattern-either:
+      - pattern: $ELEMENT.innerHTML = $VALUE
+      - pattern: $ELEMENT.outerHTML = $VALUE
+      - pattern: $ELEMENT.insertAdjacentHTML(...)

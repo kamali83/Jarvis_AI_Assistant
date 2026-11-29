@@ -18,7 +18,7 @@ from channels.retell import RetellClient, RetellError, RetellService
 from core.tools import ToolApprovalManager, ToolAuditLog
 from core.workflows import WorkflowManager
 
-API_KEY = "retell-secret-api-key-123456789"
+API_KEY = "test-key"
 FROM_NUMBER = "+14157774444"
 TO_NUMBER = "+12137774445"
 AGENT_ID = "retell-agent-123"
