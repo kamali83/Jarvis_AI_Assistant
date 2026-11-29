@@ -200,7 +200,7 @@ Try these note-grounded questions: “What are our retainer pricing tiers?”, �
 
 The provider configuration can be checked at `GET /agents`; it returns agent identifiers and model metadata, never credentials. This is a configuration check, not a live model-availability probe. Chat uses `POST /chat` and accepts an optional boolean `synthesize` field. When synthesis is enabled, the response includes `agent_responses` and a `synthesis` result.
 
-Run `.venv/bin/python preflight.py` for safe offline checks when using the memory-enabled environment (or `python3 preflight.py` for core-only checks). The separate `--live` mode retains legacy end-to-end probes and can contact configured providers and temporarily write a capture note/regenerate graph data; inspect those effects and use it only when intended.
+Run `.venv/bin/python preflight.py` for safe offline checks when using the memory-enabled environment (or `python3 preflight.py` for core-only checks). If write tools are enabled in local `config.json`, the preflight deliberately skips Gmail-draft preview and workflow-planner probes to avoid audit writes or model calls; these appear as warnings, not failures. The separate `--live` mode retains legacy end-to-end probes and can contact configured providers and temporarily write a capture note/regenerate graph data; inspect those effects and use it only when intended.
 
 ## Answer feedback and offline evaluation
 
