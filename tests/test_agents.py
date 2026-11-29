@@ -111,6 +111,32 @@ class OpenAICompatibleClientTests(unittest.TestCase):
         payload = json.loads(request.data)
         self.assertEqual(payload["model"], "sample-model")
         self.assertEqual(payload["messages"][0]["role"], "system")
+        self.assertEqual(payload["max_tokens"], 600)
+
+    def test_openai_direct_uses_completion_token_parameter(self) -> None:
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return b'{"choices":[{"message":{"content":"OK"}}]}'
+
+        with patch("brain.providers.openai_compatible.urllib.request.urlopen", return_value=Response()) as open_url:
+            call_openai_compatible(
+                "https://api.openai.com/v1",
+                "gpt-6-luna",
+                "system prompt",
+                [{"role": "user", "content": "Reply with OK."}],
+                api_key="test-token",
+                max_tokens=16,
+            )
+
+        payload = json.loads(open_url.call_args.args[0].data)
+        self.assertEqual(payload["max_completion_tokens"], 16)
+        self.assertNotIn("max_tokens", payload)
 
     def test_accepts_endpoint_without_path(self) -> None:
         self.assertEqual(validate_base_url("https://models.example"), "https://models.example")

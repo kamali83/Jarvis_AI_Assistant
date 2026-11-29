@@ -51,7 +51,7 @@ The `agents` configuration supports:
 - `openai_compatible`: any service implementing the OpenAI Chat Completions API, including compatible hosted gateways and local servers such as Ollama, vLLM, or LM Studio.
 - `anthropic`: the native Anthropic Messages API.
 
-This is protocol interoperability, not support for every model-specific API. A model must be served through one of these supported protocols; other APIs need a provider adapter. Vault retrieval uses a local BM25-style lexical ranker with title weighting and caches parsed notes until file metadata changes; it does not yet use embeddings or semantic search. When a non-small-talk question has no matching notes, chat abstains deterministically without calling a model.
+This is protocol interoperability, not support for every model-specific API. A model must be served through one of these supported protocols; other APIs need a provider adapter. The direct OpenAI endpoint uses `max_completion_tokens`; other OpenAI-compatible endpoints retain `max_tokens`. Vault retrieval uses a local BM25-style lexical ranker with title weighting and caches parsed notes until file metadata changes; it does not yet use embeddings or semantic search. When a non-small-talk question has no matching notes, chat abstains deterministically without calling a model.
 
 Copy the structure from [`config.example.json`](./config.example.json) into the existing project-root `config.json` without overwriting any existing settings or credentials. Replace the example model identifiers with IDs accepted by the selected endpoint. Set cloud credentials in the environment instead of putting them in agent entries:
 
