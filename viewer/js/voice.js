@@ -13,6 +13,10 @@
   let audioUnlocked = false;
   let pendingLine = null;
   let preferredVoice = null;
+  let localSpeechFallbackAvailable = false;
+  let localSystemSpeechActive = false;
+  let localSpeechStopPromise = null;
+  let localSpeechGeneration = 0;
   let recognition = null;
   let isListening = false;
   let finishTimer = null;
@@ -160,7 +164,7 @@
       return;
     }
     preferredVoice = pickVoice(true);
-    if (preferredVoice) {
+    if (preferredVoice || localSpeechFallbackAvailable) {
       setUiText(localTtsStatus, "voice.localSelected", "Local device voice selected.");
     } else {
       setUiText(
@@ -175,11 +179,12 @@
   function updateLanguageStatus() {
     if (!languageStatus) return;
     const messages = [];
-    if ("speechSynthesis" in window && !pickVoice(localTtsOnly())) {
+    if ("speechSynthesis" in window && !pickVoice(localTtsOnly()) && !(localTtsOnly() && localSpeechFallbackAvailable)) {
       messages.push(localTtsOnly()
         ? t("voice.noLocalVoice", "No local speech voice for {{locale}}; remote voices will not be used.", { locale: selectedLanguage() })
         : t("voice.noInstalledVoice", "No installed speech voice for {{locale}}; browser default may be used.", { locale: selectedLanguage() }));
     }
+
     if (localWhisperToggle && localWhisperToggle.checked) {
       messages.push(localWhisperSupportsSelectedLanguage()
         ? t("voice.whisperSupported", "Selected language is supported by the verified local model.")
@@ -192,6 +197,24 @@
     else languageStatus.textContent = message;
   }
 
+  async function refreshLocalSpeechFallback() {
+    localSpeechFallbackAvailable = false;
+    try {
+      const response = await fetch("/voice/speech/status", { cache: "no-store" });
+      const data = await response.json();
+      localSpeechFallbackAvailable = response.ok && data.available === true;
+    } catch (_error) {
+      localSpeechFallbackAvailable = false;
+    }
+    updateLocalTtsStatus();
+    updateLanguageStatus();
+    if (audioUnlocked && pendingLine && localSpeechFallbackAvailable) {
+      const line = pendingLine;
+      pendingLine = null;
+      speak(line);
+    }
+  }
+
   if ("speechSynthesis" in window) {
     preferredVoice = pickVoice(false);
     window.speechSynthesis.onvoiceschanged = () => {
@@ -199,6 +222,7 @@
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
       updateLanguageStatus();
+      if (localTtsOnly() && !preferredVoice) void refreshLocalSpeechFallback();
     };
   }
 
@@ -210,16 +234,19 @@
       stopSpeaking();
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
+      if (localTtsOnly() && !preferredVoice) void refreshLocalSpeechFallback();
       updateLanguageStatus();
       updateLanguageStatus();
     });
   }
 
   if (localTtsToggle) {
-    localTtsToggle.addEventListener("change", () => {
+    localTtsToggle.addEventListener("change", async () => {
       stopSpeaking();
+      localSpeechFallbackAvailable = false;
       preferredVoice = pickVoice();
       updateLocalTtsStatus();
+      if (localTtsOnly() && !preferredVoice) await refreshLocalSpeechFallback();
     });
     updateLocalTtsStatus();
   }
@@ -242,26 +269,22 @@
     if (audioUnlocked) return;
     audioUnlocked = true;
     if ("speechSynthesis" in window && !isMuted) {
-      if (localTtsOnly()) {
-        preferredVoice = pickVoice(true);
-        if (!preferredVoice) {
-          updateLocalTtsStatus();
-          return;
+      preferredVoice = pickVoice(localTtsOnly());
+      if (!localTtsOnly() || preferredVoice) {
+        // Prime speechSynthesis inside user gesture
+        const prime = new SpeechSynthesisUtterance("");
+        prime.volume = 0;
+        if (preferredVoice) {
+          prime.voice = preferredVoice;
+          prime.lang = preferredVoice.lang;
         }
+        window.speechSynthesis.speak(prime);
       }
-      // Prime speechSynthesis inside user gesture
-      const prime = new SpeechSynthesisUtterance("");
-      prime.volume = 0;
-      if (preferredVoice) {
-        prime.voice = preferredVoice;
-        prime.lang = preferredVoice.lang;
-      }
-      window.speechSynthesis.speak(prime);
-      if (pendingLine) {
-        const line = pendingLine;
-        pendingLine = null;
-        speak(line);
-      }
+    }
+    if (pendingLine) {
+      const line = pendingLine;
+      pendingLine = null;
+      speak(line);
     }
   }
 
@@ -273,18 +296,26 @@
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
+    localSpeechGeneration += 1;
+    void cancelLocalSystemSpeech();
   }
 
   function speak(text) {
     const clean = (text || "").trim();
-    if (!clean || isMuted || !("speechSynthesis" in window)) return;
+    if (!clean || isMuted) return;
     const requireLocal = localTtsOnly();
     const voice = pickVoice(requireLocal);
     if (requireLocal && (!voice || voice.localService !== true)) {
       preferredVoice = null;
       updateLocalTtsStatus();
+      if (!audioUnlocked) {
+        pendingLine = clean;
+        return;
+      }
+      if (localSpeechFallbackAvailable) return speakThroughLocalSystem(clean);
       return;
     }
+    if (!("speechSynthesis" in window)) return;
     if (!audioUnlocked) {
       pendingLine = clean;
       return;
@@ -298,6 +329,74 @@
     utter.pitch = 0.96;
     window.speechSynthesis.speak(utter);
   }
+
+  function splitLocalSpeech(text) {
+    const chunks = [];
+    let remaining = text;
+    while (remaining.length > 1200) {
+      let splitAt = remaining.lastIndexOf(" ", 1200);
+      if (splitAt < 600) splitAt = 1200;
+      chunks.push(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trimStart();
+    }
+    if (remaining) chunks.push(remaining);
+    return chunks;
+  }
+
+  function cancelLocalSystemSpeech(keepalive = false) {
+    if (localSpeechStopPromise) return localSpeechStopPromise;
+    if (!localSystemSpeechActive) return Promise.resolve();
+    localSystemSpeechActive = false;
+    localSpeechStopPromise = fetch("/voice/speak/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      keepalive,
+    }).then(async (response) => {
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Local speech could not be stopped.");
+      }
+    }).catch((error) => {
+      if (localTtsStatus) localTtsStatus.textContent = error.message || "Local speech could not be stopped.";
+    }).finally(() => {
+      localSpeechStopPromise = null;
+    });
+    return localSpeechStopPromise;
+  }
+
+  async function speakThroughLocalSystem(text) {
+    const generation = ++localSpeechGeneration;
+    await cancelLocalSystemSpeech();
+    if (generation !== localSpeechGeneration) return;
+    const language = selectedLanguage().split("-")[0].toLowerCase();
+    for (const chunk of splitLocalSpeech(text)) {
+      if (generation !== localSpeechGeneration) return;
+      localSystemSpeechActive = true;
+      try {
+        const response = await fetch("/voice/speak", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: chunk, language }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Local speech output failed.");
+        if (generation !== localSpeechGeneration) return;
+      } catch (error) {
+        if (generation === localSpeechGeneration && localTtsStatus) {
+          localTtsStatus.textContent = error.message || "Local speech output failed.";
+        }
+        return;
+      } finally {
+        localSystemSpeechActive = false;
+      }
+    }
+  }
+
+  window.addEventListener("pagehide", () => {
+    localSpeechGeneration += 1;
+    void cancelLocalSystemSpeech(true);
+  });
 
   function setMicUI(listening) {
     isListening = listening;

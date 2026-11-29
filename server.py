@@ -52,6 +52,14 @@ from channels.local_voice import (
     SUPPORTED_AUDIO_TYPES,
     normalize_audio_type,
 )
+from channels.local_tts import (
+    LocalSpeechDispatcher,
+    LocalTTSBusyError,
+    LocalTTSError,
+    LocalTTSRequestError,
+    LocalTTSTimeoutError,
+    LocalTTSUnavailableError,
+)
 from channels.retell import RetellService
 from channels.telegram import TelegramService
 from core.tools import (
@@ -146,6 +154,7 @@ GOOGLE_READ = GoogleReadService(GOOGLE_READ_OAUTH)
 TELEGRAM = TelegramService()
 RETELL = RetellService()
 LOCAL_VOICE = LocalVoiceProxy()
+LOCAL_TTS = LocalSpeechDispatcher()
 TOOLS = ToolRegistry()
 GMAIL_DRAFT_TOOL_ID = "google.gmail.create_draft"
 GOOGLE_READ_TOOL_IDS = {"google.gmail.search", "google.calendar.list_events"}
@@ -835,6 +844,9 @@ class JarvisHandler(BaseHTTPRequestHandler):
         if parsed.path == "/voice/status":
             self._send_json(HTTPStatus.OK, LOCAL_VOICE.status())
             return
+        if parsed.path == "/voice/speech/status":
+            self._send_json(HTTPStatus.OK, LOCAL_TTS.status())
+            return
         if parsed.path == "/google/readonly/oauth/start":
             cfg = self._load_config()
             if cfg is None:
@@ -1081,6 +1093,8 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "/workflows/cancel",
             "/feedback",
             "/hear",
+            "/voice/speak",
+            "/voice/speak/stop",
             "/xlate",
         }
         if parsed.path in sensitive_tool_routes and not self.headers.get("Origin"):
@@ -1090,6 +1104,8 @@ class JarvisHandler(BaseHTTPRequestHandler):
             "/chat": self._handle_chat,
             "/feedback": self._handle_feedback,
             "/hear": self._handle_hear,
+            "/voice/speak": self._handle_local_speech,
+            "/voice/speak/stop": self._handle_local_speech_stop,
             "/google/drafts": self._handle_google_drafts,
             "/memory/settings": self._handle_memory_settings,
             "/memory/save": self._handle_memory_save,
@@ -1894,6 +1910,43 @@ class JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_GATEWAY, {"error": "Local Whisper worker failed"})
             return
         self._send_json(HTTPStatus.OK, result)
+
+    def _handle_local_speech(self) -> None:
+        body = self._read_json_body(max_bytes=8192)
+        if body is None:
+            return
+        if set(body) != {"text", "language"}:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Only text and language are accepted"})
+            return
+        try:
+            LOCAL_TTS.speak(body.get("text"), body.get("language"))
+        except LocalTTSRequestError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
+        except LocalTTSBusyError as exc:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+            return
+        except LocalTTSTimeoutError as exc:
+            self._send_json(HTTPStatus.GATEWAY_TIMEOUT, {"error": str(exc)})
+            return
+        except LocalTTSUnavailableError as exc:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+            return
+        self._send_json(HTTPStatus.OK, {"spoken": True})
+
+    def _handle_local_speech_stop(self) -> None:
+        body = self._read_json_body(max_bytes=64)
+        if body is None:
+            return
+        if body:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Stop request body must be empty"})
+            return
+        try:
+            LOCAL_TTS.stop()
+        except LocalTTSError as exc:
+            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+            return
+        self._send_json(HTTPStatus.OK, {"stopped": True})
 
     def _handle_remember(self) -> None:
         body = self._read_json_body()
